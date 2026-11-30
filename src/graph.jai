@@ -2,7 +2,7 @@ Graph :: struct
 {
     nodes: SimplePool(Node); @serialize
     pins: SimplePool(Pin); @serialize
-    constants: SimplePool(Constant); @serialize
+    constants: SimplePool(Value); @serialize
 }
 
 Node :: struct
@@ -55,14 +55,14 @@ Pin :: struct
     index: s32 = -1;
 }
 
-Constant :: struct /*@custom_serialize(serialize_constant)*/
+Value :: struct
 {
-    union type: ValueType
-    {
-        none: void;
-        boolean: bool;
-        integer: s32;
-        _float: float;
+    union @serialize type: ValueType @serialize
+    { 
+        .NONE    ,, none: void;
+        .BOOL    ,, boolean: bool;
+        .INTEGER ,, integer: s32;
+        .FLOAT   ,, _float: float;
     }
 }
 
@@ -71,6 +71,8 @@ PinDefinition :: struct
     kind: PinKind; @serialize
     type: ValueType; @serialize
     name: StringHash; @serialize
+
+    default_value: Value;
     name_width: float;
 }
 
@@ -80,6 +82,7 @@ NodeDefinition :: struct
     name: StringHash;
     in_pins: [..]PinDefinition;
     out_pins: [..]PinDefinition;
+    
     name_width: float;
 }
 
@@ -139,8 +142,8 @@ add_node :: (graph: *Graph, definition: *NodeDefinition, position: Vector2) -> *
     node.definition_id = definition.id;
     node.position = position;
 
-    for pin: definition.in_pins { add_pin(node, .IN); }
-    for pin: definition.out_pins { add_pin(node, .OUT); }
+    for pin: definition.in_pins { add_pin(node, pin, .IN); }
+    for pin: definition.out_pins { add_pin(node, pin, .OUT); }
 
     build_node_cache(graph, node);
 
@@ -164,8 +167,8 @@ connect_pins :: (a: *Pin, b: *Pin) -> bool
     if !can_pins_connect(a, b) return false;
     if a.target_pin == b.id return true;
 
-    clear_pin(a);
-    clear_pin(b);
+    clear_pin(a, .ALL);
+    clear_pin(b, .ALL);
 
     if b.target_pin >= 0
     {
@@ -179,13 +182,30 @@ connect_pins :: (a: *Pin, b: *Pin) -> bool
     return true;
 }
 
-clear_pin :: (pin: *Pin)
+ClearPinFlags :: enum_flags
 {
-    if pin.target_pin >= 0
+    CONNECTION;
+    CONSTANT;
+    ALL :: CONNECTION|CONSTANT;
+}
+
+clear_pin :: (pin: *Pin, flags: ClearPinFlags = .CONNECTION)
+{
+    if flags & .CONNECTION && pin.target_pin >= 0
     {
+        assert(pin.constant < 0);
         target_pin: = pool_get(*pin.graph.pins, pin.target_pin);
         target_pin.target_pin = -1;
         pin.target_pin = -1;
+        if !(flags & .CONSTANT) && pin.definition.kind == .VALUE && pin.direction == .IN
+        {
+            add_constant(pin);
+        }
+    }
+
+    if flags & .CONSTANT
+    {
+        remove_constant(pin);
     }
 }
 
@@ -198,7 +218,7 @@ remove_node :: (node: *Node)
         {
             pin: = pool_get(*graph.pins, pin_id);
             pin_id = pin.next_pin;
-            clear_pin(pin);
+            clear_pin(pin, .ALL);
             pool_remove(*graph.pins, pin.id);
         }
     }
@@ -253,12 +273,17 @@ get_node_definition :: (id: u32) -> *NodeDefinition
 
 exec_pin :: (name: string = "") -> PinDefinition
 {
-    return .{.EXEC, .NONE, string_hash(name), imgui_text_width(name)};
+    return .{.EXEC, .NONE, string_hash(name), .{}, imgui_text_width(name)};
 }
 
-value_pin :: (type: ValueType, name: string = "") -> PinDefinition
+float_pin :: (name: string = "", default_value: float = 0.0) -> PinDefinition
 {
-    return .{.VALUE, type, string_hash(name), imgui_text_width(name)};
+    return .{.VALUE, .FLOAT, string_hash(name), float_value(default_value), imgui_text_width(name)};
+}
+
+float_value :: (value: float) -> Value
+{
+    return .{ type = .FLOAT, _float = value };
 }
 
 node_name :: (node: *Node) -> string
@@ -291,13 +316,19 @@ build_node_cache :: (graph: *Graph, node: *Node)
     traverse_pins(node, node.first_out_pin, .OUT);
 }
 
-add_pin :: (node: *Node, direction: PinDirection) -> *Pin
+add_pin :: (node: *Node, definition: PinDefinition, direction: PinDirection) -> *Pin
 {
     pin, id: = pool_add(*node.graph.pins);
     pin.graph = node.graph;
     pin.id = id;
     pin.node = node.id;
     pin.direction = direction;
+    pin.definition = definition;
+
+    if direction == .IN && definition.kind == .VALUE
+    {
+        pin.constant = add_constant(node.graph, definition.default_value);
+    }
 
     first_ptr: *s32;
     if direction ==
@@ -343,6 +374,33 @@ build_pin_cache :: (parent: *Node, pin: *Pin, direction: PinDirection, index: s3
             pin.definition = definitions[index];
         }
     }
+}
+
+add_constant :: (graph: *Graph, value: Value) -> s32
+{
+    constant, id: = pool_add(*graph.constants);
+    constant.* = value;
+    return id;
+}
+
+add_constant :: (pin: *Pin)
+{
+    if pin.constant >= 0 return;
+    pin.constant = add_constant(pin.graph, pin.definition.default_value);
+}
+
+remove_constant :: (graph: *Graph, index: s32)
+{
+    pool_remove(*graph.constants, index);
+}
+
+remove_constant :: (pin: *Pin)
+{
+    if pin.constant < 0 return;
+    assert(pin.target_pin < 0);
+
+    remove_constant(pin.graph, pin.constant);
+    pin.constant = -1;
 }
 
 imgui_text_width :: inline (text: string) -> float { return ImGui.CalcTextSize(text).x / 16.0; }

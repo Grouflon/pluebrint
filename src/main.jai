@@ -21,7 +21,7 @@ init :: ()
     register_node_definition("print",
         .[
             exec_pin("in"),
-            value_pin(.FLOAT, "number"),
+            float_pin("number", 1.0),
         ],
         .[
             exec_pin("out"),
@@ -29,11 +29,11 @@ init :: ()
     );
     register_node_definition("+",
         .[
-            value_pin(.FLOAT),
-            value_pin(.FLOAT),
+            float_pin(),
+            float_pin(),
         ],
         .[
-            value_pin(.FLOAT),
+            float_pin(),
         ]
     );
 

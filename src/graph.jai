@@ -28,8 +28,11 @@ Node :: struct
     first_in_pin: s32 = -1; @serialize
     first_out_pin: s32 = -1; @serialize
 
-    size: Vector2;
+    // data cache
     definition: *NodeDefinition;
+
+    // draw cache
+    size: Vector2;
 }
 
 PinDirection :: enum u8
@@ -62,11 +65,13 @@ Pin :: struct
     target_pin: s32 = -1; @serialize
     constant: s32 = -1; @serialize
 
+    // data cache
     definition: PinDefinition; @serialize // this is part of the cache, but we can use this to solve incoherent state later
     direction: PinDirection;
+
+    // draw cache
     position: Vector2;
     constant_field_imgui_width: float;
-    index: s32 = -1;
 }
 
 Value :: union type: ValueType
@@ -130,7 +135,8 @@ graph_load :: (graph: *Graph, path: string) -> bool
 
     for node: graph.nodes
     {
-        build_node_cache(graph, node);
+        node.graph = graph;
+        refresh_data_cache(node);
         mark_draw_cache_dirty(node);
     }
 
@@ -157,7 +163,7 @@ add_node :: (graph: *Graph, definition: *NodeDefinition, position: Vector2) -> *
     for pin: definition.in_pins { add_pin(node, pin, .IN); }
     for pin: definition.out_pins { add_pin(node, pin, .OUT); }
 
-    build_node_cache(graph, node);
+    refresh_data_cache(node);
     mark_draw_cache_dirty(node);
 
     return node;
@@ -433,9 +439,8 @@ refresh_draw_cache :: (node: *Node)
 }
 
 #scope_file
-build_node_cache :: (graph: *Graph, node: *Node)
+refresh_data_cache :: (node: *Node)
 {
-    node.graph = graph;
     node.definition = get_node_definition(node.definition_id);
 
     traverse_pins :: (node: *Node, first_index: s32, direction: PinDirection)
@@ -445,7 +450,7 @@ build_node_cache :: (graph: *Graph, node: *Node)
         while pin_id >= 0
         {
             pin: = pool_get(*node.graph.pins, pin_id);
-            build_pin_cache(node, pin, direction, i);
+            refresh_data_cache(node, pin, direction, i);
 
             pin_id = pin.next_pin;
             i += 1;
@@ -495,7 +500,7 @@ add_pin :: (node: *Node, definition: PinDefinition, direction: PinDirection) -> 
     return pin;
 }
 
-build_pin_cache :: (parent: *Node, pin: *Pin, direction: PinDirection, index: s32)
+refresh_data_cache :: (parent: *Node, pin: *Pin, direction: PinDirection, index: s32)
 {
     assert(parent != null);
     assert(pin != null);
@@ -503,7 +508,6 @@ build_pin_cache :: (parent: *Node, pin: *Pin, direction: PinDirection, index: s3
 
     pin.graph = parent.graph;
     pin.direction = direction;
-    pin.index = index;
     pin.definition = .{};
     if parent.definition != null
     {

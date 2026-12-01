@@ -55,15 +55,12 @@ Pin :: struct
     index: s32 = -1;
 }
 
-Value :: struct
-{
-    union @serialize type: ValueType @serialize
-    { 
-        .NONE    ,, none: void;
-        .BOOL    ,, boolean: bool;
-        .INTEGER ,, integer: s32;
-        .FLOAT   ,, _float: float;
-    }
+Value :: union type: ValueType
+{ 
+    .NONE    ,, none: void;
+    .BOOL    ,, boolean: bool;
+    .INTEGER ,, integer: s32;
+    .FLOAT   ,, _float: float;
 }
 
 PinDefinition :: struct

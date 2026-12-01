@@ -38,10 +38,6 @@ init :: ()
     );
 
     graph_load(*graph, TEST_FILE_PATH);
-    for node: graph.nodes
-    {
-        node_update_positions(node);
-    }
 }
 
 shutdown :: ()
@@ -49,16 +45,6 @@ shutdown :: ()
     graph_shutdown(*graph);
     array_reset(*selection);
 }
-
-NODE_ROUNDING :: 1;
-NODE_HEADER_HEIGHT :: 2.0;
-NODE_X_PADDING :: 0.8;
-NODE_Y_PADDING :: 1.0;
-NODE_MIN_WIDTH :: 4;
-NODE_COLUMN_MARGIN :: 0.8;
-PIN_RADIUS :: 0.4;
-PIN_LINE_HEIGHT :: 1.5;
-PIN_TEXT_MARGIN :: 0.4;
 
 graph: Graph;
 context_position: Vector2;
@@ -173,8 +159,19 @@ update :: (dt: float)
         previous_graph_mouse_position: = screen_to_canvas(*graph_canvas, ImGui.GetIO().MousePosPrev);
         delta: = graph_mouse_position - previous_graph_mouse_position;
 
+        // Refresh cache
+        for _, id: graph.dirty_nodes
+        {
+            node: = get_node(*graph, id);
+            refresh_draw_cache(node);
+        }
+        table_clear(*graph.dirty_nodes);
+
         // Graph
         imgui_canvas_begin(*graph_canvas);
+
+        ImGui.SetWindowFontScale(graph_canvas.zoom.x); // for drawing input fields
+
         draw_list: = ImGui.GetWindowDrawList();
 
         // Selection
@@ -187,11 +184,11 @@ update :: (dt: float)
 
         for id: selection
         {
-            node: = pool_get(*graph.nodes, id);
+            node: = get_node(*graph, id);
             if drag_mode == .MOVING
             {
                 node.position += delta;
-                node_update_positions(node);
+                mark_draw_cache_dirty(node);
             }
         }
 
@@ -206,7 +203,7 @@ update :: (dt: float)
 
             if pin.direction == .OUT && pin.target_pin >= 0
             {
-                target_pin: = pool_get(*graph.pins, pin.target_pin);
+                target_pin: = get_pin(*graph, pin.target_pin);
                 draw_connection(*graph_canvas, pin.position, target_pin.position, pin_type_to_color(pin.definition));
             }
         }
@@ -214,7 +211,7 @@ update :: (dt: float)
         if drag_mode == .PIN
         {
             assert(dragged_pin >= 0);
-            pin: = pool_get(*graph.pins, dragged_pin);
+            pin: = get_pin(*graph, dragged_pin);
 
             a: Vector2;
             b: Vector2;
@@ -253,7 +250,7 @@ update :: (dt: float)
         {
             SELECTION_THICKNESS :: 0.3;
             SELECTION_MARGIN :: 0.2;
-            node: = pool_get(*graph.nodes, id);
+            node: = get_node(*graph, id);
 
             additional_radius: = SELECTION_MARGIN + SELECTION_THICKNESS * 0.5;
             bounds: = node_bounds(node);
@@ -283,8 +280,8 @@ update :: (dt: float)
                 {
                     if hovered_pin >= 0
                     {
-                        source_pin: = pool_get(*graph.pins, dragged_pin);
-                        target_pin: = pool_get(*graph.pins, hovered_pin);
+                        source_pin: = get_pin(*graph, dragged_pin);
+                        target_pin: = get_pin(*graph, hovered_pin);
                         if source_pin.direction != target_pin.direction
                         {
                             connect_pins(source_pin, target_pin);
@@ -311,7 +308,7 @@ update :: (dt: float)
             {
                 if alt_down && hovered_pin >= 0
                 {
-                    pin: = pool_get(*graph.pins, hovered_pin);
+                    pin: = get_pin(*graph, hovered_pin);
                     clear_pin(pin);
                     drag_mode = .DUMMY;
                 }
@@ -357,7 +354,6 @@ update :: (dt: float)
                 if ImGui.Selectable(temp_c_string(definition.name.str))
                 {
                     node: = add_node(*graph, definition, context_position);
-                    node_update_positions(node);
                 }
             }
             ImGui.EndPopup();
@@ -412,8 +408,8 @@ update :: (dt: float)
     }
     else if drag_mode == .PIN && hovered_pin >= 0 && hovered_pin != dragged_pin
     {
-        pin1: = pool_get(*graph.pins, dragged_pin);
-        pin2: = pool_get(*graph.pins, hovered_pin);
+        pin1: = get_pin(*graph, dragged_pin);
+        pin2: = get_pin(*graph, hovered_pin);
 
         if !can_pins_connect(pin1, pin2)
         {
@@ -464,11 +460,12 @@ draw_node :: (canvas: *ImGuiCanvas, node: *Node)
     draw_pins :: (canvas: *ImGuiCanvas, graph: *Graph, first_pin: s32, font_size: float, direction: PinDirection)
     {
         draw_list: = ImGui.GetWindowDrawList();
+        style: = ImGui.GetStyle();
         pin_id: = first_pin;
         direction_sign: = ifx direction == .IN then 1.0 else -1.0;
         while pin_id >= 0
         {
-            pin: = pool_get(*graph.pins, pin_id);
+            pin: = get_pin(graph, pin_id);
 
             text_x_offset: = ifx direction == .IN then PIN_RADIUS + PIN_TEXT_MARGIN else -PIN_RADIUS - PIN_TEXT_MARGIN - pin.definition.name_width;
             text_position: = pin.position + .{text_x_offset, 0.4};
@@ -478,6 +475,36 @@ draw_node :: (canvas: *ImGuiCanvas, node: *Node)
             draw_list.AddCircleFilled(draw_list, canvas_to_screen(canvas, pin.position), canvas_to_screen(canvas, PIN_RADIUS), fill_color);
             draw_list.AddCircle(draw_list, canvas_to_screen(canvas, pin.position), canvas_to_screen(canvas, PIN_RADIUS), pin_color, thickness = canvas_to_screen(canvas, PIN_THICKNESS));
             draw_list.AddText(draw_list, null, font_size, canvas_to_screen(canvas, text_position), 0xFFFFFFFF, pin.definition.name.str);
+
+            if pin.constant >= 0
+            {
+                constant: = get_constant(graph, pin.constant);
+
+                ImGui.SetCursorScreenPos(canvas_to_screen(canvas, text_position + .{pin.definition.name_width + PIN_CONSTANT_MARGIN, 0.2/* - 0.02 * canvas.zoom.x*/}));
+
+                str: = graph_value_to_string(constant.*);;
+                key: = temp_c_string(tprint("##pin%",pin.id));
+                BUFFER_SIZE :: 256;
+                assert(str.count < BUFFER_SIZE-1);
+                buffer: [BUFFER_SIZE]u8;
+                memcpy(buffer.data, str.data, str.count);
+                buffer[str.count] = 0;
+
+                ImGui.SetNextItemWidth(pin.constant_field_imgui_width);
+                if ImGui.InputText(key, buffer.data, BUFFER_SIZE)
+                {
+                    mark_draw_cache_dirty(pin);
+                    success, value: = string_to_graph_value(constant.type, to_string(buffer));
+                    if success
+                    {
+                        constant.* = value;
+                    }
+                }
+                if ImGui.IsItemActive()
+                {
+                    mark_draw_cache_dirty(pin);
+                }
+            }
 
             pin_id = pin.next_pin;
         }
@@ -518,53 +545,6 @@ draw_connection :: (canvas: *ImGuiCanvas, a: Vector2, b: Vector2, color: Color)
 node_bounds :: (node: *Node) -> Bounds
 {
     return make_bounds(node.position, node.position + .{node.size.x, -node.size.y});
-}
-
-node_update_positions :: (node: *Node)
-{
-    pins_update_position :: (graph: *Graph, first_pin: s32, start_position: Vector2)
-    {
-        pin_id: = first_pin;
-        i: = 0;
-        while pin_id >= 0
-        {
-            pin: = pool_get(*graph.pins, pin_id);
-            pin.position = start_position + .{0, -PIN_LINE_HEIGHT * i};
-            pin_id = pin.next_pin;
-            i += 1;
-        }
-    }
-
-    compute_column_size :: (graph: *Graph, first_pin: s32) -> count: s32, max_width: float
-    {
-        i: s32 = 0;
-        pin_id: = first_pin;
-        max_width: = 0.0;
-        while pin_id >= 0
-        {
-            pin: = pool_get(*graph.pins, pin_id);
-            max_width = max(max_width, pin.definition.name_width);
-            pin_id = pin.next_pin;
-            i += 1;
-        }
-        return i, (max_width + PIN_RADIUS * 2.0 + PIN_TEXT_MARGIN);
-    }
-
-    node_width: float = NODE_MIN_WIDTH;
-    node_width = max(node_width, node.definition.name_width + 2 * NODE_X_PADDING);
-
-    base_y: = node.position.y - NODE_HEADER_HEIGHT - NODE_Y_PADDING;
-    x_padding: = NODE_X_PADDING + PIN_RADIUS;
-
-    left_column_count, left_column_width: = compute_column_size(node.graph, node.first_in_pin);
-    right_column_count, right_column_width: = compute_column_size(node.graph, node.first_out_pin);
-
-    node_width = max(node_width, left_column_width + NODE_COLUMN_MARGIN + right_column_width + 2 * NODE_X_PADDING);
-
-    node.size = .{ node_width, NODE_HEADER_HEIGHT + NODE_Y_PADDING * 2.0 + PIN_LINE_HEIGHT * (max(left_column_count, right_column_count, 1)-1) };
-
-    pins_update_position(node.graph, node.first_in_pin, .{ node.position.x + x_padding, base_y });
-    pins_update_position(node.graph, node.first_out_pin, .{ node.position.x + node_width - x_padding, base_y });
 }
 
 pin_type_to_color :: (definition: PinDefinition) -> Color

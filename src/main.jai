@@ -1,4 +1,6 @@
 #load "graph.jai";
+#load "compiler.jai";
+#load "vm.jai";
 
 TEST_FILE_PATH :: "temp/test.pb";
 
@@ -11,12 +13,16 @@ app_settings: AppSettings;
 // Application callbacks
 init :: ()
 {
-    register_node_definition("start",
+    start_definition = register_node_definition("start",
         .[
         ],
         .[
             exec_pin(),
-        ]
+        ],
+        (compiler: *Compiler)
+        {
+            execute_out_pin(compiler, 0);
+        }
     );
     register_node_definition("print",
         .[
@@ -25,7 +31,13 @@ init :: ()
         ],
         .[
             exec_pin("out"),
-        ]
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 1);
+            emit_byte(compiler, .PRINT);
+            execute_out_pin(compiler, 0);
+        }
     );
     register_node_definition("+",
         .[
@@ -34,7 +46,13 @@ init :: ()
         ],
         .[
             float_pin(),
-        ]
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_byte(compiler, .ADD);
+        }
     );
 
     graph_load(*graph, TEST_FILE_PATH);
@@ -42,15 +60,21 @@ init :: ()
 
 shutdown :: ()
 {
+    compiler_shutdown(*compiler);
+    chunk_release(*chunk);
     graph_shutdown(*graph);
     array_reset(*selection);
+    vm_shutdown(*vm);
 }
 
+start_definition: *NodeDefinition;
 graph: Graph;
-context_position: Vector2;
 graph_canvas: ImGuiCanvas = .{
     grid_step = 16.0
 };
+chunk: Chunk;
+compiler: Compiler;
+vm: VM;
 
 DragMode :: enum
 {
@@ -61,6 +85,7 @@ DragMode :: enum
     DUMMY;
 }
 
+context_position: Vector2;
 selection: [..]s32;
 drag_start: Vector2;
 dragged_pin: s32;
@@ -135,7 +160,7 @@ update :: (dt: float)
             dock_id_right: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Right, 0.30, null, *dock_main_id);
             dock_id_bottom: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Down, 0.40, null, *dock_main_id);
 
-            ImGui.DockBuilderDockWindow("properties", dock_id_right);
+            ImGui.DockBuilderDockWindow("bytecode", dock_id_right);
             ImGui.DockBuilderDockWindow("output", dock_id_bottom);
             ImGui.DockBuilderDockWindow("graph", dock_main_id);
             ImGui.DockBuilderFinish(dockspace_id);
@@ -364,19 +389,83 @@ update :: (dt: float)
 
     // Properties
     ImGui.SetNextWindowClass(*pluebrint_window_class);
-    if ImGui.Begin("properties")
+    if ImGui.Begin("bytecode")
     {
-        ImGui.Text("props");
-        ImGui.Value("clk", left_mouse_pressed);
-        ImGui.Value("hovered_node", hovered_node);
-        ImGui.Value("hovered_pin", hovered_pin);
-        ImGui.Value("dragged_pin", dragged_pin);
-        ImGui.Value("drag_mode", drag_mode.(s32));
-
-        if ImGui.Button("lol")
+        if ImGui.Button("Compile")
         {
-            log("%", ImGui.CalcTextSize("a"));
+            starting_node: *Node;
+            for node: graph.nodes
+            {
+                if node.definition == start_definition
+                {
+                    starting_node = node;
+                    break;
+                }
+            }
+
+            if starting_node != null
+            {
+                start_compilation(*compiler, *chunk, starting_node);
+            }
         }
+        color: = Vector4.{1,1,1,0.5};
+        if compiler.compilation_status ==
+        {
+            case .SUCCESS; color = .{0,1,0,1};
+            case .FAILED; color = .{1,0,0,1};
+        }
+        ImGui.SameLine();
+        ImGui.TextColored(color, "%", compiler.compilation_status);
+        if compiler.compilation_status == .SUCCESS
+        {
+            ImGui.SameLine();
+            if ImGui.Button("Run")
+            {
+                vm_init(*vm, *chunk);
+                vm_run(*vm);
+            }
+            ImGui.SameLine();
+            if ImGui.Button("Clear")
+            {
+
+                chunk_reset(*chunk);
+            }
+        }
+
+        write_code_line :: (chunk: *Chunk, index: s32) -> s32
+        {
+            data: *u8 = chunk.code.data + index;
+            code: ByteCode = xx data.*;
+
+            line_text: = tprint("0x%", FormatInt.{ value = index, base = 16, minimum_digits = 4 });
+
+            ImGui.PushItemWidth(300);
+            ImGui.TextColored(.{1,1,1,0.3}, "%", line_text);
+            ImGui.PopItemWidth();
+            ImGui.SameLine();
+            ImGui.Text("%", code);
+            if code == 
+            {
+                case .CONSTANT;
+                {
+                    constant_index: = (data + 1).(*u16).*;
+                    ImGui.SameLine();
+                    ImGui.TextColored(.{1,1,1,0.6}, "%", constant_index);
+                    ImGui.SameLine();
+                    ImGui.TextColored(.{0.14,0.21,0.31,1}, "%", graph_value_to_string(chunk.constants[constant_index]));
+
+                    return index + 3;
+                }
+                case; return index + 1;
+            }
+        }
+
+        i: s32 = 0;
+        while i < chunk.code.count
+        {
+            i = write_code_line(*chunk, i);
+        }
+        
         // ImGui.Value("hov", graph_hovered);
         // ImGui.Value("pgmp", previous_graph_mouse_position);
         // ImGui.Value("gmp", graph_mouse_positi1on);
@@ -390,7 +479,15 @@ update :: (dt: float)
     ImGui.SetNextWindowClass(*pluebrint_window_class);
     if ImGui.Begin("output")
     {
-        ImGui.Text("output");
+        if ImGui.Button("clear")
+        {
+            vm_clear_log(*vm);
+        }
+        for s: vm.log
+        {
+            ImGui.Text("%", s);
+        }
+        // ImGui.Text("output");
     }
     ImGui.End();
 
@@ -490,7 +587,7 @@ draw_node :: (canvas: *ImGuiCanvas, node: *Node)
                 memcpy(buffer.data, str.data, str.count);
                 buffer[str.count] = 0;
 
-                ImGui.SetNextItemWidth(pin.constant_field_imgui_width);
+                ImGui.SetNextItemWidth(pin.constant_field_imgui_width * canvas.zoom.x);
                 if ImGui.InputText(key, buffer.data, BUFFER_SIZE)
                 {
                     mark_draw_cache_dirty(pin);

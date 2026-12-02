@@ -66,7 +66,7 @@ Pin :: struct
     constant: s32 = -1; @serialize
 
     // data cache
-    definition: PinDefinition; @serialize // this is part of the cache, but we can use this to solve incoherent state later
+    definition: PinDefinition; @serialize // this is part of the cache, but we could use this after serialization to solve incoherent state later
     direction: PinDirection;
 
     // draw cache
@@ -98,6 +98,7 @@ NodeDefinition :: struct
     name: StringHash;
     in_pins: [..]PinDefinition;
     out_pins: [..]PinDefinition;
+    compile_function: CompileFunction;
     
     name_width: float;
 }
@@ -110,6 +111,7 @@ graph_shutdown :: (graph: *Graph)
 {
     pool_reset(*graph.nodes);
     pool_reset(*graph.pins);
+    table_reset_and_free(*graph.dirty_nodes);
 }
 
 graph_save :: (graph: *Graph, path: string) -> bool
@@ -268,11 +270,12 @@ remove_node :: (graph: *Graph, node_id: s32)
     remove_node(pool_get(*graph.nodes, node_id));
 }
 
-register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: []PinDefinition)
+register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: []PinDefinition, compile_function: CompileFunction) -> *NodeDefinition
 {
     definition: = New(NodeDefinition);
     definition.name = string_hash(name);
     definition.name_width = imgui_text_width(name);
+    definition.compile_function = compile_function;
 
     for pin: in_pins { array_add(*definition.in_pins, pin); }
     for pin: out_pins { array_add(*definition.out_pins, pin); }
@@ -296,6 +299,7 @@ register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: [
 
     array_add(*node_definitions, definition);
     table_add(*node_definition_by_id, definition.id, definition);
+    return definition;
 }
 
 get_node_definition :: (id: u32) -> *NodeDefinition
@@ -313,6 +317,22 @@ get_node :: (graph: *Graph, id: s32) -> *Node
 get_pin :: (graph: *Graph, id: s32) -> *Pin
 {
     return pool_get(*graph.pins, id);
+}
+
+get_pin :: (node: *Node, direction: PinDirection, index: u32) -> *Pin
+{
+    assert(node != null);
+    pin_id: = ifx direction == .IN then node.first_in_pin else node.first_out_pin;
+    i: = 0;
+    while pin_id >= 0
+    {
+        pin: = get_pin(node.graph, pin_id);
+        if i == index return pin;
+        pin_id = pin.next_pin;
+        i += 1;
+    }
+    assert(false);
+    return null;
 }
 
 get_constant :: (graph: *Graph, id: s32) -> *Value

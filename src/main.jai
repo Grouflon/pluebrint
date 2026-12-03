@@ -91,6 +91,7 @@ selection: [..]s32;
 drag_start: Vector2;
 dragged_pin: s32;
 drag_mode: DragMode;
+has_local_modifications: bool;
 
 update :: (dt: float)
 {
@@ -151,6 +152,7 @@ update :: (dt: float)
         if file_exists(app_settings.edited_file)
         {
             graph_save(*graph, app_settings.edited_file);
+            has_local_modifications = false;
         }
         else
         {
@@ -165,6 +167,7 @@ update :: (dt: float)
             if graph_save(*graph, path)
             {
                 app_settings.edited_file = copy_string(path);
+                has_local_modifications = false;
             }
         }
     }
@@ -258,6 +261,7 @@ update :: (dt: float)
             {
                 node.position += delta;
                 mark_draw_cache_dirty(node);
+                has_local_modifications = true;
             }
         }
 
@@ -354,6 +358,7 @@ update :: (dt: float)
                         if source_pin.direction != target_pin.direction
                         {
                             connect_pins(source_pin, target_pin);
+                            has_local_modifications = true;
                         }
                     }
                 }
@@ -380,6 +385,7 @@ update :: (dt: float)
                     pin: = get_pin(*graph, hovered_pin);
                     clear_pin(pin);
                     drag_mode = .DUMMY;
+                    has_local_modifications = true;
                 }
 
                 // Selection
@@ -423,6 +429,7 @@ update :: (dt: float)
                 if ImGui.Selectable(temp_c_string(definition.name.str))
                 {
                     node: = add_node(*graph, definition, context_position);
+                    has_local_modifications = true;
                 }
             }
             ImGui.EndPopup();
@@ -435,7 +442,7 @@ update :: (dt: float)
     ImGui.SetNextWindowClass(*pluebrint_window_class);
     if ImGui.Begin("bytecode")
     {
-        if ImGui.Button("Compile")
+        if ImGui.Button("Compile & Run")
         {
             starting_node: *Node;
             for node: graph.nodes
@@ -451,6 +458,12 @@ update :: (dt: float)
             {
                 start_compilation(*compiler, *chunk, starting_node);
             }
+
+            if compiler.compilation_status == .SUCCESS
+            {
+                vm_init(*vm, *chunk);
+                vm_run(*vm);
+            }
         }
         color: = Vector4.{1,1,1,0.5};
         if compiler.compilation_status ==
@@ -463,16 +476,10 @@ update :: (dt: float)
         if compiler.compilation_status == .SUCCESS
         {
             ImGui.SameLine();
-            if ImGui.Button("Run")
-            {
-                vm_init(*vm, *chunk);
-                vm_run(*vm);
-            }
-            ImGui.SameLine();
             if ImGui.Button("Clear")
             {
-
                 chunk_reset(*chunk);
+                compiler.compilation_status = .NONE;
             }
         }
 
@@ -567,9 +574,18 @@ update :: (dt: float)
         for id: selection
         {
             remove_node(*graph, id);
+            has_local_modifications = true;
         }
         array_clear(*selection);
     }
+
+    // update window title
+    title: string = "(unsaved script)";
+    if app_settings.edited_file.count > 0
+    {
+        title = app_settings.edited_file;
+    }
+    set_window_title(tprint("plueprint - %%", title, ifx has_local_modifications then "*" else ""));
 
     if memcmp(*app_settings, *cached_app_settings, size_of(AppSettings)) != 0
     {

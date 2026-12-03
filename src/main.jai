@@ -66,6 +66,7 @@ shutdown :: ()
     graph_shutdown(*graph);
     array_reset(*selection);
     vm_shutdown(*vm);
+    free(app_settings.edited_file);
 }
 
 start_definition: *NodeDefinition;
@@ -99,6 +100,7 @@ update :: (dt: float)
 
     // Input
     if is_pressed(.ESCAPE) { yae_request_close(); }
+    new_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_N));
     save_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_S));
     save_as_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiMod_Shift | ImGui.Key.ImGuiKey_S));
     open_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_O));
@@ -115,6 +117,10 @@ update :: (dt: float)
     {
         if ImGui.BeginMenu("File")
         {
+            if ImGui.MenuItem("New", "Ctrl+N") {
+                new_requested = true;
+            }
+
             if ImGui.MenuItem("Open", "Ctrl+O") {
                 open_requested = true;
             }
@@ -147,6 +153,13 @@ update :: (dt: float)
     }
 
     // Save / Load
+    if new_requested
+    {
+        graph_shutdown(*graph);
+        free(app_settings.edited_file);
+        app_settings.edited_file = "";
+        has_local_modifications = false;
+    }
     if save_requested
     {
         if file_exists(app_settings.edited_file)
@@ -166,6 +179,7 @@ update :: (dt: float)
         {
             if graph_save(*graph, path)
             {
+                free(app_settings.edited_file);
                 app_settings.edited_file = copy_string(path);
                 has_local_modifications = false;
             }
@@ -178,7 +192,9 @@ update :: (dt: float)
         {
             if graph_load(*graph, path)
             {
+                free(app_settings.edited_file);
                 app_settings.edited_file = copy_string(path);
+                has_local_modifications = false;
             }
         }
     }

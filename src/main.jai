@@ -156,9 +156,8 @@ update :: (dt: float)
     if new_requested
     {
         graph_shutdown(*graph);
-        free(app_settings.edited_file);
-        app_settings.edited_file = "";
-        has_local_modifications = false;
+        on_graph_file_changed("");
+        clear_bytecode();
     }
     if save_requested
     {
@@ -179,9 +178,7 @@ update :: (dt: float)
         {
             if graph_save(*graph, path)
             {
-                free(app_settings.edited_file);
-                app_settings.edited_file = copy_string(path);
-                has_local_modifications = false;
+                on_graph_file_changed(path);
             }
         }
     }
@@ -192,9 +189,8 @@ update :: (dt: float)
         {
             if graph_load(*graph, path)
             {
-                free(app_settings.edited_file);
-                app_settings.edited_file = copy_string(path);
-                has_local_modifications = false;
+                on_graph_file_changed(path);
+                clear_bytecode();
             }
         }
     }
@@ -277,7 +273,7 @@ update :: (dt: float)
             {
                 node.position += delta;
                 mark_draw_cache_dirty(node);
-                has_local_modifications = true;
+                on_graph_modified();
             }
         }
 
@@ -374,7 +370,7 @@ update :: (dt: float)
                         if source_pin.direction != target_pin.direction
                         {
                             connect_pins(source_pin, target_pin);
-                            has_local_modifications = true;
+                            on_graph_modified();
                         }
                     }
                 }
@@ -401,7 +397,7 @@ update :: (dt: float)
                     pin: = get_pin(*graph, hovered_pin);
                     clear_pin(pin);
                     drag_mode = .DUMMY;
-                    has_local_modifications = true;
+                    on_graph_modified();
                 }
 
                 // Selection
@@ -445,7 +441,7 @@ update :: (dt: float)
                 if ImGui.Selectable(temp_c_string(definition.name.str))
                 {
                     node: = add_node(*graph, definition, context_position);
-                    has_local_modifications = true;
+                    on_graph_modified();
                 }
             }
             ImGui.EndPopup();
@@ -494,8 +490,7 @@ update :: (dt: float)
             ImGui.SameLine();
             if ImGui.Button("Clear")
             {
-                chunk_reset(*chunk);
-                compiler.compilation_status = .NONE;
+                clear_bytecode();
             }
         }
 
@@ -590,7 +585,7 @@ update :: (dt: float)
         for id: selection
         {
             remove_node(*graph, id);
-            has_local_modifications = true;
+            on_graph_modified();
         }
         array_clear(*selection);
     }
@@ -677,6 +672,7 @@ draw_node :: (canvas: *ImGuiCanvas, node: *Node)
                     {
                         constant.* = value;
                     }
+                    on_graph_modified();
                 }
                 if ImGui.IsItemActive()
                 {
@@ -741,6 +737,25 @@ pin_type_to_color :: (definition: PinDefinition) -> Color
             }
         }
     }
+}
+
+on_graph_file_changed :: (path: string)
+{
+    free(app_settings.edited_file);
+    app_settings.edited_file = copy_string(path);
+    has_local_modifications = false;
+}
+
+on_graph_modified :: ()
+{
+    has_local_modifications = true;
+    clear_bytecode();
+}
+
+clear_bytecode :: ()
+{
+    chunk_reset(*chunk);
+    compiler.compilation_status = .NONE;
 }
 
 // Boilerplate

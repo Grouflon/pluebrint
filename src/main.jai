@@ -7,6 +7,7 @@ TEST_FILE_PATH :: "temp/test.pb";
 AppSettings :: struct
 {
     imgui_demo_open: bool; @serialize
+    edited_file: string; @serialize
 }
 app_settings: AppSettings;
 
@@ -55,7 +56,7 @@ init :: ()
         }
     );
 
-    graph_load(*graph, TEST_FILE_PATH);
+    graph_load(*graph, app_settings.edited_file);
 }
 
 shutdown :: ()
@@ -93,10 +94,13 @@ drag_mode: DragMode;
 
 update :: (dt: float)
 {
+    cached_app_settings: = app_settings;
+
     // Input
     if is_pressed(.ESCAPE) { yae_request_close(); }
     save_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_S));
-    load_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_L));
+    save_as_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiMod_Shift | ImGui.Key.ImGuiKey_S));
+    open_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_O));
     left_mouse_pressed: = ImGui.IsMouseClicked(.Left);
     left_mouse_down: = ImGui.IsMouseDown(.Left);
     left_mouse_released: = ImGui.IsMouseReleased(.Left);
@@ -110,8 +114,17 @@ update :: (dt: float)
     {
         if ImGui.BeginMenu("File")
         {
-            if ImGui.MenuItem("Save", "Ctrl+S") { save_requested = true; }
-            if ImGui.MenuItem("Load", "Ctrl+L") { load_requested = true; }
+            if ImGui.MenuItem("Open", "Ctrl+O") {
+                open_requested = true;
+            }
+
+            if ImGui.MenuItem("Save", "Ctrl+S") {
+                save_requested = true;
+            }
+            if ImGui.MenuItem("Save As", "Ctrl+Shift+S") {
+                save_as_requested = true;
+            }
+            
 
             ImGui.Separator();
 
@@ -133,8 +146,39 @@ update :: (dt: float)
     }
 
     // Save / Load
-    if save_requested { graph_save(*graph, TEST_FILE_PATH); }
-    if load_requested { graph_load(*graph, TEST_FILE_PATH); }
+    if save_requested
+    {
+        if file_exists(app_settings.edited_file)
+        {
+            graph_save(*graph, app_settings.edited_file);
+        }
+        else
+        {
+            save_as_requested = true;
+        }
+    }
+    if save_as_requested
+    {
+        success, path: = save_file_dialog("data://scripts", "pb", "pluebrint script");
+        if success
+        {
+            if graph_save(*graph, path)
+            {
+                app_settings.edited_file = copy_string(path);
+            }
+        }
+    }
+    if open_requested
+    {
+        success, path: = open_file_dialog("data://scripts", "pb", "pluebrint script");
+        if success
+        {
+            if graph_load(*graph, path)
+            {
+                app_settings.edited_file = copy_string(path);
+            }
+        }
+    }
 
     // Graph windows
     dockspace_id: = ImGui.GetID("pluebrint_dockspace");
@@ -525,6 +569,11 @@ update :: (dt: float)
             remove_node(*graph, id);
         }
         array_clear(*selection);
+    }
+
+    if memcmp(*app_settings, *cached_app_settings, size_of(AppSettings)) != 0
+    {
+        mark_settings_dirty();
     }
 }
 

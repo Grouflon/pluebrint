@@ -12,11 +12,13 @@ AppSettings :: struct
 }
 app_settings: AppSettings;
 
-editor: GraphEditor;
 graph: Graph;
 chunk: Chunk;
 compiler: Compiler;
 vm: VM;
+
+graph_editor: GraphEditor;
+bytecode_editor: BytecodeEditor;
 
 // Application callbacks
 init :: ()
@@ -25,8 +27,16 @@ init :: ()
     refresh_definitions_draw_cache();
 
     graph_load(*graph, app_settings.edited_file);
-    editor.graph = *graph;
-    editor.compiler = *compiler;
+
+    compiler.chunk = *chunk;
+
+    graph_editor.graph = *graph;
+    graph_editor.compiler = *compiler;
+    graph_editor.bytecode_editor = *bytecode_editor;
+
+    bytecode_editor.graph = *graph;
+    bytecode_editor.compiler = *compiler;
+    bytecode_editor.vm = *vm;
 }
 
 shutdown :: ()
@@ -35,7 +45,8 @@ shutdown :: ()
     chunk_release(*chunk);
     graph_shutdown(*graph);
     vm_shutdown(*vm);
-    graph_editor_shutdown(*editor);
+    graph_editor_shutdown(*graph_editor);
+    bytecode_editor_shutdown(*bytecode_editor);
     free(app_settings.edited_file);
     app_settings.edited_file = "";
 }
@@ -173,7 +184,7 @@ update :: (dt: float)
     ImGui.SetNextWindowClass(*pluebrint_window_class);
     if ImGui.Begin("graph")
     {
-        graph_editor_update(*editor);
+        graph_editor_update(*graph_editor);
     }
     ImGui.End();
 
@@ -181,7 +192,7 @@ update :: (dt: float)
     ImGui.SetNextWindowClass(*pluebrint_window_class);
     if ImGui.Begin("bytecode")
     {
-        bytecode_editor_update(*chunk, *compiler, *vm);
+        bytecode_editor_update(*bytecode_editor);
     }
     ImGui.End();
 
@@ -232,7 +243,6 @@ main :: ()
 {
     // Init
     register_settings_section("pb", *app_settings);
-    register_settings_section("editor", *editor);
     yae_init(800, 600, "pluebrint");
     init();
 

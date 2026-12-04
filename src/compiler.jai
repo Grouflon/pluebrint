@@ -46,21 +46,22 @@ chunk_reset :: (chunk: *Chunk)
 {
     chunk.code.count = 0;
     chunk.constants.count = 0;
+    chunk.debug_info.count = 0;
 }
 
 chunk_release :: (chunk: *Chunk)
 {
     array_reset(*chunk.code);
     array_reset(*chunk.constants);
+    array_reset(*chunk.debug_info);
 }
 
-start_compilation :: (compiler: *Compiler, chunk: *Chunk, starting_node: *Node)
+start_compilation :: (compiler: *Compiler, starting_node: *Node)
 {
     assert(compiler != null);
-    assert(chunk != null);
+    assert(compiler.chunk != null);
     assert(starting_node != null);
 
-    compiler.chunk = chunk;
     compiler.had_error = false;
     compiler.compilation_status = .RUNNING;
     chunk_reset(compiler.chunk);
@@ -164,7 +165,7 @@ write_u8 :: (compiler: *Compiler, byte: u8)
 {
     array_add(*chunk.code, xx byte);
 
-    debug_info: = get_or_add_debug_info(compiler.chunk);
+    debug_info: = get_or_add_debug_info(compiler);
     debug_info.length += 1;
 }
 
@@ -174,11 +175,11 @@ write_u16 :: (compiler: *Compiler, short: u16)
     array_resize(*compiler.chunk.code, i+2);
     (compiler.chunk.code.data + i).(*u16).* = short;
 
-    debug_info: = get_or_add_debug_info(compiler.chunk);
+    debug_info: = get_or_add_debug_info(compiler);
     debug_info.length += 2;
 }
 
-get_or_add_debug_info :: (chunk: *Chunk) -> *NodeInfo
+get_or_add_debug_info :: (compiler: *Compiler) -> *NodeInfo
 {
     node: = last(compiler.node_stack);
     debug_info: = array_back(compiler.chunk.debug_info);

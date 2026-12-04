@@ -2,6 +2,7 @@ GraphEditor :: struct
 {
     graph: *Graph;
     compiler: *Compiler;
+    bytecode_editor: *BytecodeEditor;
 
     canvas: ImGuiCanvas = .{
         grid_step = 16.0
@@ -79,7 +80,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     }
 
     // Pins
-    squared_detection_distance: = pow(PIN_RADIUS * 1.1, 2);
+    squared_detection_distance: = pow(PIN_RADIUS * 1.5, 2);
     for pin: graph.pins
     {
         if distance_squared(pin.position, graph_mouse_position) <= squared_detection_distance
@@ -132,17 +133,27 @@ graph_editor_update :: (using editor: *GraphEditor)
         }
     }
 
-    for id: selection
+    draw_node_outline :: (canvas: *ImGuiCanvas, node: *Node, color: Color)
     {
-        SELECTION_THICKNESS :: 0.3;
-        SELECTION_MARGIN :: 0.2;
-        node: = get_node(graph, id);
+        OUTLINE_THICKNESS :: 0.3;
+        OUTLINE_MARGIN :: 0.2;
 
-        additional_radius: = SELECTION_MARGIN + SELECTION_THICKNESS * 0.5;
+        additional_radius: = OUTLINE_MARGIN + OUTLINE_THICKNESS * 0.5;
         bounds: = node_bounds(node);
         bounds = dilate(bounds, additional_radius);
 
-        imgui_canvas_draw_bounds(*canvas, bounds, .{255,196,57,255}, SELECTION_THICKNESS, NODE_ROUNDING + additional_radius, .SCALE_THICKNESS|.SCALE_ROUNDING);
+        imgui_canvas_draw_bounds(canvas, bounds, color, OUTLINE_THICKNESS, NODE_ROUNDING + additional_radius, .SCALE_THICKNESS|.SCALE_ROUNDING);
+    }
+    for id: selection
+    {
+        node: = get_node(graph, id);
+        draw_node_outline(*canvas, node, .{255,196,57,255});
+    }
+
+    bytecode_node: = get_node(graph, bytecode_editor.hovered_node_id);
+    if bytecode_node != null
+    {
+        draw_node_outline(*canvas, bytecode_node, .{255,255,255,200});
     }
 
     if drag_mode == .SELECTING

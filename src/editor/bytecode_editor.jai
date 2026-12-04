@@ -1,4 +1,17 @@
-bytecode_editor_update :: (chunk: *Chunk, compiler: *Compiler, vm: *VM)
+BytecodeEditor :: struct
+{
+    graph: *Graph;
+    compiler: *Compiler;
+    vm: *VM;
+    hovered_node_id: s32 = -1;
+}
+
+bytecode_editor_shutdown :: (using editor: *BytecodeEditor)
+{
+
+}
+
+bytecode_editor_update :: (using editor: *BytecodeEditor)
 {
     if ImGui.Button("Compile & Run")
     {
@@ -14,12 +27,12 @@ bytecode_editor_update :: (chunk: *Chunk, compiler: *Compiler, vm: *VM)
 
         if starting_node != null
         {
-            start_compilation(compiler, chunk, starting_node);
+            start_compilation(compiler, starting_node);
         }
 
         if compiler.compilation_status == .SUCCESS
         {
-            vm_init(vm, chunk);
+            vm_init(vm, compiler.chunk);
             vm_run(vm);
         }
     }
@@ -40,21 +53,56 @@ bytecode_editor_update :: (chunk: *Chunk, compiler: *Compiler, vm: *VM)
         }
     }
 
-    i: s32 = 0;
-    while i < chunk.code.count
+    offset: s32 = 0;
+    debug_info_index: s32;
+    debug_info_offset: s32;
+    hovered_debug_info_index: s32 = -1;
+    while offset < chunk.code.count
     {
-        i = write_code_line(compiler.chunk, i);
+        // Compute hovered node id
+        node_info: NodeInfo;
+        for i: debug_info_index..(compiler.chunk.debug_info.count-1)
+        {
+            debug_info_index = xx i;
+
+            current_node_info: = compiler.chunk.debug_info[i];
+            if offset >= debug_info_offset && offset < debug_info_offset + current_node_info.length
+            {
+                node_info = current_node_info;
+                break;
+            }
+            debug_info_offset += current_node_info.length;
+        }
+
+        offset=, hovered: = write_code_line(editor, offset, node_info);
+
+        if hovered hovered_debug_info_index = debug_info_index;
+    }
+
+    hovered_node_id = -1;
+    if hovered_debug_info_index >= 0
+    {
+        hovered_node_id = compiler.chunk.debug_info[hovered_debug_info_index].node_id;
     }
 }
 
 #scope_file
 
-write_code_line :: (chunk: *Chunk, index: s32) -> s32
+write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeInfo) -> new_offset: s32, hovered: bool
 {
-    data: *u8 = chunk.code.data + index;
+    data: *u8 = compiler.chunk.code.data + offset;
     code: ByteCode = xx data.*;
+    hovered: = false;
 
-    line_text: = tprint("0x%", FormatInt.{ value = index, base = 16, minimum_digits = 4 });
+    line_text: = tprint("0x%", FormatInt.{ value = offset, base = 16, minimum_digits = 4 });
+    cursor_pos: = ImGui.GetCursorPos();
+    style: = ImGui.GetStyle();
+    ImGui.PushStyleColor(.HeaderHovered, ImGui.GetColorU32(.Header));
+    ImGui.PushStyleColor(.HeaderActive, ImGui.GetColorU32(.Header));
+    ImGui.Selectable(temp_c_string(tprint("##%", line_text)), node_info.node_id == hovered_node_id);
+    ImGui.PopStyleColor(2);
+    hovered =  ImGui.IsItemHovered();
+    ImGui.SetCursorPos(cursor_pos);
 
     ImGui.PushItemWidth(300);
     ImGui.TextColored(.{1,1,1,0.3}, "%", line_text);
@@ -69,10 +117,10 @@ write_code_line :: (chunk: *Chunk, index: s32) -> s32
             ImGui.SameLine();
             ImGui.TextColored(.{1,1,1,0.6}, "%", constant_index);
             ImGui.SameLine();
-            ImGui.TextColored(.{0.18,0.27,0.39,1}, "%", graph_value_to_string(chunk.constants[constant_index]));
+            ImGui.TextColored(.{0.22,0.41,0.64,1}, "  %", graph_value_to_string(chunk.constants[constant_index]));
 
-            return index + 3;
+            return offset + 3, hovered;
         }
-        case; return index + 1;
+        case; return offset + 1, hovered;
     }
 }

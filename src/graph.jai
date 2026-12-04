@@ -1,14 +1,3 @@
-NODE_ROUNDING :: 1;
-NODE_HEADER_HEIGHT :: 2.0;
-NODE_X_PADDING :: 0.8;
-NODE_Y_PADDING :: 1.0;
-NODE_MIN_WIDTH :: 4;
-NODE_COLUMN_MARGIN :: 0.8;
-PIN_RADIUS :: 0.4;
-PIN_LINE_HEIGHT :: 1.5;
-PIN_TEXT_MARGIN :: 0.4;
-PIN_CONSTANT_MARGIN :: 0.1;
-
 Graph :: struct
 {
     nodes: SimplePool(Node); @serialize
@@ -16,6 +5,7 @@ Graph :: struct
     constants: SimplePool(Value); @serialize
 
     dirty_nodes: Table(s32, u8);
+    has_local_modifications: bool;
 }
 
 Node :: struct
@@ -100,6 +90,7 @@ NodeDefinition :: struct
     out_pins: [..]PinDefinition;
     compile_function: CompileFunction;
     
+    // draw cache
     name_width: float;
 }
 
@@ -123,6 +114,8 @@ graph_save :: (graph: *Graph, path: string) -> bool
     serializer_end(*serializer);
 
     if !json_serializer_write_json_file(*serializer, path) return false;
+
+    graph.has_local_modifications = false;
     return true;
 }
 
@@ -148,6 +141,7 @@ graph_load :: (graph: *Graph, path: string) -> bool
         assert(pin.node >= 0, "orphan pins in the graph");
     }
 
+    graph.has_local_modifications = false;
     return true;
 }
 
@@ -167,6 +161,7 @@ add_node :: (graph: *Graph, definition: *NodeDefinition, position: Vector2) -> *
 
     refresh_data_cache(node);
     mark_draw_cache_dirty(node);
+    mark_graph_modified(graph);
 
     return node;
 }
@@ -196,6 +191,7 @@ connect_pins :: (a: *Pin, b: *Pin) -> bool
 
     mark_draw_cache_dirty(a);
     mark_draw_cache_dirty(b);
+    mark_graph_modified(a.graph);
 
     return true;
 }
@@ -234,6 +230,7 @@ clear_pin :: (pin: *Pin, flags: ClearPinFlags = .CONNECTION)
     }
 
     mark_draw_cache_dirty(pin);
+    mark_graph_modified(pin.graph);
 }
 
 remove_node :: (node: *Node)
@@ -258,11 +255,13 @@ remove_node :: (node: *Node)
 
     }
 
+    graph: = node.graph;
     remove_pins(node.graph, node.first_in_pin);
     remove_pins(node.graph, node.first_out_pin);
 
     table_remove(*node.graph.dirty_nodes, node.id);
     pool_remove(*node.graph.nodes, node.id);
+    mark_graph_modified(graph);
 }
 
 remove_node :: (graph: *Graph, node_id: s32)
@@ -274,7 +273,6 @@ register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: [
 {
     definition: = New(NodeDefinition);
     definition.name = string_hash(name);
-    definition.name_width = imgui_text_width(name);
     definition.compile_function = compile_function;
 
     for pin: in_pins { array_add(*definition.in_pins, pin); }
@@ -342,12 +340,12 @@ get_constant :: (graph: *Graph, id: s32) -> *Value
 
 exec_pin :: (name: string = "") -> PinDefinition
 {
-    return .{.EXEC, .NONE, string_hash(name), .{}, imgui_text_width(name)};
+    return .{.EXEC, .NONE, string_hash(name), .{}, 0};
 }
 
 float_pin :: (name: string = "", default_value: float = 0.0) -> PinDefinition
 {
-    return .{.VALUE, .FLOAT, string_hash(name), float_value(default_value), imgui_text_width(name)};
+    return .{.VALUE, .FLOAT, string_hash(name), float_value(default_value), 0};
 }
 
 float_value :: (value: float) -> Value
@@ -361,8 +359,6 @@ node_name :: (node: *Node) -> string
     if node.definition == null return "";
     return node.definition.name.str;
 }
-
-imgui_to_canvas :: (value: float) -> float { return value / 16.0; }
 
 graph_value_to_string :: (value: Value) -> string
 {
@@ -397,65 +393,9 @@ mark_draw_cache_dirty :: (pin: *Pin)
     mark_draw_cache_dirty(get_node(pin.graph, pin.node));
 }
 
-refresh_draw_cache :: (node: *Node)
+mark_graph_modified :: (graph: *Graph)
 {
-    pins_refresh_draw_cache :: (graph: *Graph, first_pin: s32, start_position: Vector2)
-    {
-        pin_id: = first_pin;
-        i: = 0;
-        while pin_id >= 0
-        {
-            pin: = get_pin(graph, pin_id);
-            pin.position = start_position + .{0, -PIN_LINE_HEIGHT * i};
-            pin_id = pin.next_pin;
-            i += 1;
-        }
-    }
-
-    compute_column_size :: (graph: *Graph, first_pin: s32) -> count: s32, max_width: float
-    {
-        style: = ImGui.GetStyle();
-        i: s32 = 0;
-        pin_id: = first_pin;
-        max_width: = 0.0;
-        while pin_id >= 0
-        {
-            pin: = get_pin(graph, pin_id);
-
-            width: = pin.definition.name_width;
-            if pin.constant >= 0
-            {
-                constant: = get_constant(graph, pin.constant);
-                pin.constant_field_imgui_width = ImGui.CalcTextSize(temp_c_string(graph_value_to_string(constant))).x + style.FramePadding.x * 2.0;
-                width += PIN_CONSTANT_MARGIN + imgui_to_canvas(pin.constant_field_imgui_width);
-            }
-            else
-            {
-                pin.constant_field_imgui_width = 0;
-            }
-
-            max_width = max(max_width, width);
-            pin_id = pin.next_pin;
-            i += 1;
-        }
-        return i, (max_width + PIN_RADIUS * 2.0 + PIN_TEXT_MARGIN);
-    }
-
-    node_width: float = NODE_MIN_WIDTH;
-    node_width = max(node_width, node.definition.name_width + 2 * NODE_X_PADDING);
-
-    base_y: = node.position.y - NODE_HEADER_HEIGHT - NODE_Y_PADDING;
-    x_padding: = NODE_X_PADDING + PIN_RADIUS;
-
-    left_column_count, left_column_width: = compute_column_size(node.graph, node.first_in_pin);
-    right_column_count, right_column_width: = compute_column_size(node.graph, node.first_out_pin);
-
-    node_width = max(node_width, left_column_width + NODE_COLUMN_MARGIN + right_column_width + 2 * NODE_X_PADDING);
-
-    node.size = .{ node_width, NODE_HEADER_HEIGHT + NODE_Y_PADDING * 2.0 + PIN_LINE_HEIGHT * (max(left_column_count, right_column_count, 1)-1) };
-
-    pins_refresh_draw_cache(node.graph, node.first_in_pin, .{ node.position.x + x_padding, base_y });
-    pins_refresh_draw_cache(node.graph, node.first_out_pin, .{ node.position.x + node_width - x_padding, base_y });
+    graph.has_local_modifications = true;
 }
 
 #scope_file
@@ -565,8 +505,6 @@ remove_constant :: (pin: *Pin)
     remove_constant(pin.graph, pin.constant);
     pin.constant = -1;
 }
-
-imgui_text_width :: inline (text: string) -> float { return imgui_to_canvas(ImGui.CalcTextSize(text).x); }
 
 #import "Hash_Table";
 #import "Hash";

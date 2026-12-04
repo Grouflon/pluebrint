@@ -10,6 +10,13 @@ Chunk :: struct
 {
     code: [..]u8;
     constants: [..]Value;
+    debug_info: [..]NodeInfo;
+}
+
+NodeInfo :: struct
+{
+    node_id: s32 = -1;
+    length: s32;
 }
 
 CompilationStatus :: enum
@@ -84,6 +91,12 @@ compile_node :: (compiler: *Compiler, node: *Node)
     }
 }
 
+clear_compiler :: (compiler: *Compiler)
+{
+    if compiler.chunk != null chunk_reset(compiler.chunk);
+    compiler.compilation_status = .NONE;
+}
+
 execute_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 {
     if compiler.had_error return;
@@ -127,26 +140,56 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
     if constant != null
     {
         constant_id: = add_constant(compiler.chunk, constant.*);
-        emit_bytes(compiler, .CONSTANT, constant_id);
+        emit_instruction(compiler, .CONSTANT, constant_id);
     }
 }
 
-emit_byte :: (using compiler: *Compiler, code: ByteCode)
+emit_instruction :: (using compiler: *Compiler, code: ByteCode)
 {
     if compiler.had_error return;
-    array_add(*chunk.code, xx code);
+    write_u8(compiler, xx code);
 }
 
-emit_bytes :: (using compiler: *Compiler, code: ByteCode, byte: u16)
+emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16)
 {
     if compiler.had_error return;
-    array_add(*chunk.code, xx code);
-    i: = chunk.code.count;
-    array_resize(*chunk.code, chunk.code.count + 2);
-    (chunk.code.data + i).(*u16).* = byte;
+    write_u8(compiler, xx code);
+    write_u16(compiler, short);
 }
+
+
 
 #scope_file
+write_u8 :: (compiler: *Compiler, byte: u8)
+{
+    array_add(*chunk.code, xx byte);
+
+    debug_info: = get_or_add_debug_info(compiler.chunk);
+    debug_info.length += 1;
+}
+
+write_u16 :: (compiler: *Compiler, short: u16)
+{
+    i: = compiler.chunk.code.count;
+    array_resize(*compiler.chunk.code, i+2);
+    (compiler.chunk.code.data + i).(*u16).* = short;
+
+    debug_info: = get_or_add_debug_info(compiler.chunk);
+    debug_info.length += 2;
+}
+
+get_or_add_debug_info :: (chunk: *Chunk) -> *NodeInfo
+{
+    node: = last(compiler.node_stack);
+    debug_info: = array_back(compiler.chunk.debug_info);
+    if debug_info == null || node.id != debug_info.node_id
+    {
+        array_add(*compiler.chunk.debug_info, .{ node_id = node.id });
+        debug_info = array_back(compiler.chunk.debug_info);
+    }
+    return debug_info;
+}
+
 add_constant :: (chunk: *Chunk, value: Value) -> u16
 {
     array_add(*chunk.constants, value);

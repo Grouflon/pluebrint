@@ -1,8 +1,8 @@
 # EDITOR
 - undo/redo
-- copy/paste
 - node filter
 - several tabs
+- project file
 
 # GRAPH
 - 1 to many pins
@@ -11,7 +11,7 @@
 - Statement return values ? (push into a variable named after pin_id?)
 
 # COMPILER/VM
-- SUBTRACT
+- SUBTRACT/MULTIPLY/DIVIDE
 - branch
 - variables
 - for

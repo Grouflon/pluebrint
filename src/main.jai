@@ -235,6 +235,7 @@ on_graph_file_changed :: (path: string)
 {
     free(app_settings.edited_file);
     app_settings.edited_file = copy_string(path);
+    array_clear(*graph_editor.selection);
     mark_settings_dirty();
 }
 

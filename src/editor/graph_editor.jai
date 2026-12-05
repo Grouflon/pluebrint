@@ -38,6 +38,9 @@ graph_editor_update :: (using editor: *GraphEditor)
     right_mouse_down: = ImGui.IsMouseDown(.Right);
     right_mouse_released: = ImGui.IsMouseReleased(.Right);
     alt_down: = ImGui.IsKeyDown(.Mod_Alt);
+    copy_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_C));
+    cut_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_X));
+    paste_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_V));
 
     hovered_node: s32 = -1;
     hovered_pin: s32 = -1;
@@ -68,15 +71,9 @@ graph_editor_update :: (using editor: *GraphEditor)
         selection_bounds = make_bounds(drag_start, graph_mouse_position);
     }
 
-    for id: selection
+    if drag_mode == .MOVING
     {
-        node: = get_node(graph, id);
-        if drag_mode == .MOVING
-        {
-            node.position += delta;
-            mark_draw_cache_dirty(node);
-            mark_graph_modified(node.graph);
-        }
+        move_nodes(graph, selection, delta);
     }
 
     // Pins
@@ -259,6 +256,7 @@ graph_editor_update :: (using editor: *GraphEditor)
         ImGui.EndPopup();
     }
 
+    // Mouse Cursors
     ImGui.SetMouseCursor(.Arrow);
     if drag_mode == .NONE
     {
@@ -286,15 +284,71 @@ graph_editor_update :: (using editor: *GraphEditor)
         }
     }
 
+    // Delete
     if ImGui.IsKeyPressed(.ImGuiKey_Delete)
     {
-        for id: selection
-        {
-            remove_node(graph, id);
-            clear_compiler(compiler);
-        }
-        array_clear(*selection);
+        remove_selection(editor);
     }
+
+    // Copy / paste
+    if copy_requested || cut_requested
+    {
+        push_allocator(temporary_allocator);
+        temp_graph: Graph;
+        copy_nodes(*temp_graph, graph, selection);
+
+        serializer: JsonSerializer;
+        serializer_begin(*serializer, .WRITE);
+        graph_serialize(*serializer, *temp_graph);
+        serializer_end(*serializer);
+        set_clipboard_text(json_serializer_get_json_string(*serializer, minify = true));
+
+        if cut_requested
+        {
+            remove_selection(editor);
+        }
+    }
+    if paste_requested
+    {
+        temp_graph: Graph;
+        success: bool;
+        {
+            push_allocator(temporary_allocator);
+            serializer: JsonSerializer;
+            if json_serializer_set_json_string(*serializer, get_clipboard_text())
+            {
+                serializer_begin(*serializer, .READ);
+                success = graph_serialize(*serializer, *temp_graph);
+                serializer_end(*serializer);
+            }
+            else
+            {
+                log_error("Can't paste malformed json string.");
+            }
+        }
+
+        if success
+        {
+            new_nodes: = merge_graphs(graph, *temp_graph);
+            array_clear(*selection);
+            array_add(*selection, ..new_nodes);
+            move_nodes_to_target(graph, new_nodes, graph_mouse_position);
+        }
+        else
+        {
+            log_error("Failed to serialize clipboard graph.");
+        }
+    }
+}
+
+remove_selection :: (using editor: *GraphEditor)
+{
+    for id: selection
+    {
+        remove_node(graph, id);
+        clear_compiler(compiler);
+    }
+    array_clear(*selection);
 }
 
 refresh_definitions_draw_cache :: ()
@@ -512,6 +566,35 @@ pin_type_to_color :: (definition: PinDefinition) -> Color
 node_bounds :: (node: *Node) -> Bounds
 {
     return make_bounds(node.position, node.position + .{node.size.x, -node.size.y});
+}
+
+move_nodes :: (graph: *Graph, nodes: []s32, offset: Vector2)
+{
+    if nodes.count == 0 return;
+
+    for node_id: nodes
+    {
+        node: = get_node(graph, node_id);
+        node.position += offset;
+        mark_draw_cache_dirty(node);
+    }
+
+    mark_graph_modified(graph);
+}
+
+move_nodes_to_target :: (graph: *Graph, nodes: []s32, target: Vector2)
+{
+    if nodes.count == 0 return;
+
+    bounds: Bounds = node_bounds(get_node(graph, nodes[0]));
+    for i: 1..nodes.count-1
+    {
+        node: = get_node(graph, nodes[i]);
+        bounds = combine(bounds, node_bounds(node));
+    }
+
+    offset: = target - .{left(bounds), top(bounds)};
+    move_nodes(graph, nodes, offset);
 }
 
 imgui_to_canvas :: inline (value: float) -> float

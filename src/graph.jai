@@ -110,12 +110,10 @@ graph_save :: (graph: *Graph, path: string) -> bool
     serializer: JsonSerializer;
 
     serializer_begin(*serializer, .WRITE);
-    if !serialize(*serializer, graph) return false;
+    if !graph_serialize(*serializer, graph) return false;
     serializer_end(*serializer);
 
     if !json_serializer_write_json_file(*serializer, path) return false;
-
-    graph.has_local_modifications = false;
     return true;
 }
 
@@ -125,23 +123,32 @@ graph_load :: (graph: *Graph, path: string) -> bool
     if !json_serializer_open_json_file(*serializer, path) return false;
 
     serializer_begin(*serializer, .READ);
-    if !serialize(*serializer, graph) return false;
+    if !graph_serialize(*serializer, graph) return false;
     serializer_end(*serializer);
 
-    for node: graph.nodes
-    {
-        node.graph = graph;
-        refresh_data_cache(node);
-        mark_draw_cache_dirty(node);
-    }
+    return true;
+}
 
-    for pin: graph.pins
+graph_serialize :: (serializer: *Serializer, graph: *Graph) -> bool
+{
+    if !serialize(serializer, graph) return false;
+    if serializer.mode == .READ
     {
-        assert(pin.graph != null, "orphan pins in the graph");
-        assert(pin.node >= 0, "orphan pins in the graph");
-    }
+        for node: graph.nodes
+        {
+            node.graph = graph;
+            refresh_data_cache(node);
+            mark_draw_cache_dirty(node);
+        }
 
+        for pin: graph.pins
+        {
+            assert(pin.graph != null, "orphan pins in the graph");
+            assert(pin.node >= 0, "orphan pins in the graph");
+        }
+    }
     graph.has_local_modifications = false;
+
     return true;
 }
 
@@ -396,6 +403,109 @@ mark_draw_cache_dirty :: (pin: *Pin)
 mark_graph_modified :: (graph: *Graph)
 {
     graph.has_local_modifications = true;
+}
+
+merge_graphs :: (destination_graph: *Graph, source_graph: *Graph) -> []s32
+{
+    nodes: [..]s32;
+    nodes.allocator = temporary_allocator;
+    for node: source_graph.nodes
+    {
+        array_add(*nodes, node.id);
+    }
+    return copy_nodes(destination_graph, source_graph, nodes);
+}
+
+copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) -> []s32
+{
+    if nodes.count == 0 return .[];
+
+    pin_lookup: Table(s32, s32);
+    pin_lookup.allocator = temporary_allocator;
+
+    new_nodes: [..]s32;
+    new_nodes.allocator = temporary_allocator;
+
+    copy_pins :: (source_node: *Node, destination_node: *Node, first_source_pin: s32, first_target_pin: *s32, pin_lookup: *Table(s32,s32))
+    {
+        pin_id: = first_source_pin;
+        previous_pin_id: s32 = -1;
+        while pin_id >= 0
+        {
+            pin: = get_pin(source_node.graph, pin_id);
+            new_pin, new_pin_id: = pool_add(*destination_node.graph.pins);
+            new_pin.* = pin;
+            new_pin.graph = destination_node.graph;
+            new_pin.id = new_pin_id;
+            new_pin.node = destination_node.id;
+            new_pin.next_pin = -1;
+            if pin.constant >= 0
+            {
+                new_pin.constant = add_constant(destination_node.graph, get_constant(source_node.graph, pin.constant));
+            }
+            if previous_pin_id < 0
+            {
+                first_target_pin.* = new_pin_id;
+            }
+            else
+            {
+                previous_pin: = get_pin(destination_node.graph, previous_pin_id);
+                previous_pin.next_pin = new_pin_id;
+            }
+
+            table_add(pin_lookup, pin.id, new_pin_id);
+
+            pin_id = pin.next_pin;
+            previous_pin_id = new_pin.id;
+        }
+    }
+
+    // copy stuff
+    for source_node_id: nodes
+    {
+        source_node: = get_node(source_graph, source_node_id);
+
+        new_node, new_node_id: = pool_add(*destination_graph.nodes);
+        new_node.* = source_node;
+        new_node.graph = destination_graph;
+        new_node.id = new_node_id;
+        new_node.first_in_pin = -1;
+        new_node.first_out_pin = -1;
+
+        copy_pins(source_node, new_node, source_node.first_in_pin, *new_node.first_in_pin, *pin_lookup);
+        copy_pins(source_node, new_node, source_node.first_out_pin, *new_node.first_out_pin, *pin_lookup);
+
+        mark_draw_cache_dirty(new_node);
+        array_add(*new_nodes, new_node_id);
+    }
+
+    for pin: destination_graph.pins
+    {
+        log("%: % > %", pin, pin.id, pin.next_pin);
+    }
+
+    // resolve pin ids
+    for destination_pin_id, source_pin_id: pin_lookup
+    {
+        destination_pin: = get_pin(destination_graph, destination_pin_id);
+        if destination_pin.target_pin >= 0
+        {
+            success, value: = table_find(*pin_lookup, destination_pin.target_pin);
+            destination_pin.target_pin = ifx success then value else -1;
+        }
+
+        // insert constants on broken value connections
+        if destination_pin.direction == .IN &&
+            destination_pin.definition.kind == .VALUE &&
+            destination_pin.target_pin < 0 &&
+            destination_pin.constant < 0
+        {
+            add_constant(destination_pin);
+        }
+    }
+
+    mark_graph_modified(destination_graph);
+    return new_nodes;
 }
 
 #scope_file

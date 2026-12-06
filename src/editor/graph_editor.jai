@@ -119,7 +119,7 @@ graph_editor_update :: (using editor: *GraphEditor)
         draw_node(editor, node);
 
         bounds: = node_bounds(node);
-        if collision_bounds_bounds(selection_bounds, bounds)
+        if drag_mode == .SELECTING && collision_bounds_bounds(selection_bounds, bounds)
         {
             array_add(*selection, node.id);
         }
@@ -250,6 +250,7 @@ graph_editor_update :: (using editor: *GraphEditor)
             if ImGui.Selectable(temp_c_string(definition.name.str))
             {
                 node: = add_node(graph, definition, context_position);
+                move_nodes_to_target(graph, .[node.id], graph_mouse_position);
                 clear_compiler(compiler);
             }
         }
@@ -339,6 +340,12 @@ graph_editor_update :: (using editor: *GraphEditor)
             log_error("Failed to serialize clipboard graph.");
         }
     }
+
+    // if ImGui.Begin("debug")
+    // {
+    //     ImGui.Value("s", selection);
+    // }
+    // ImGui.End();
 }
 
 remove_selection :: (using editor: *GraphEditor)
@@ -582,18 +589,45 @@ move_nodes :: (graph: *Graph, nodes: []s32, offset: Vector2)
     mark_graph_modified(graph);
 }
 
-move_nodes_to_target :: (graph: *Graph, nodes: []s32, target: Vector2)
+MoveAlignment :: enum
+{
+    TOPLEFT;
+    CENTER;
+}
+
+move_nodes_to_target :: (graph: *Graph, nodes: []s32, target: Vector2, alignment: MoveAlignment = .CENTER)
 {
     if nodes.count == 0 return;
 
-    bounds: Bounds = node_bounds(get_node(graph, nodes[0]));
-    for i: 1..nodes.count-1
+    bounds: Bounds;
+    for i: 0..nodes.count-1
     {
         node: = get_node(graph, nodes[i]);
-        bounds = combine(bounds, node_bounds(node));
+
+        if table_contains(*graph.dirty_nodes, node.id)
+        {
+            refresh_draw_cache(node);
+            table_remove(*graph.dirty_nodes, node.id);
+        }
+
+        if i == 0
+        {
+            bounds = node_bounds(node);
+        }
+        else
+        {
+            bounds = combine(bounds, node_bounds(node));
+        }
     }
 
-    offset: = target - .{left(bounds), top(bounds)};
+    reference: Vector2;
+    if alignment == 
+    {
+        case .CENTER; reference = center(bounds);
+        case; reference = .{left(bounds), top(bounds)};
+    }
+
+    offset: = target - reference;
     move_nodes(graph, nodes, offset);
 }
 

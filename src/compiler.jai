@@ -1,8 +1,17 @@
 ByteCode :: enum u8
 {
     NOP;
+    TRUE;
+    FALSE;
     CONSTANT;
     ADD;
+    SUBTRACT;
+    MULTIPLY;
+    DIVIDE;
+    NEGATE;
+    AND;
+    OR;
+    CAST;
     PRINT;
 }
 
@@ -124,9 +133,9 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
     node: = last(compiler.node_stack);
 
     pin: = get_pin(node, .IN, pin_index);
-    if pin.definition.kind != .VALUE
+    if pin.definition.kind == .EXEC 
     {
-        compile_error(compiler, "Cannot evaluate a non Value pin.");
+        compile_error(compiler, "Cannot evaluate an Execution pin.");
         return;
     }
 
@@ -140,8 +149,20 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
     constant: = get_constant(node.graph, pin.constant);
     if constant != null
     {
-        constant_id: = add_constant(compiler.chunk, constant.*);
-        emit_instruction(compiler, .CONSTANT, constant_id);
+        if constant.type == 
+        {
+            case .NONE;
+            case .BOOL;
+            {
+                emit_instruction(compiler, ifx constant.boolean then .TRUE else .FALSE);
+            }
+            case .INTEGER; #through;
+            case .FLOAT;
+            {
+                constant_id: = add_constant(compiler.chunk, constant.*);
+                emit_instruction(compiler, .CONSTANT, constant_id);
+            }
+        }
     }
 }
 
@@ -151,14 +172,19 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode)
     write_u8(compiler, xx code);
 }
 
+emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8)
+{
+    if compiler.had_error return;
+    write_u8(compiler, xx code);
+    write_u8(compiler, byte);
+}
+
 emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16)
 {
     if compiler.had_error return;
     write_u8(compiler, xx code);
     write_u16(compiler, short);
 }
-
-
 
 #scope_file
 write_u8 :: (compiler: *Compiler, byte: u8)

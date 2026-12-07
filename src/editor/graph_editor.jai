@@ -247,7 +247,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     {
         for definition: node_definitions
         {
-            if ImGui.Selectable(temp_c_string(definition.name.str))
+            if ImGui.Selectable(temp_c_string(definition_signature(definition)))
             {
                 node: = add_node(graph, definition, context_position);
                 move_nodes_to_target(graph, .[node.id], graph_mouse_position);
@@ -418,6 +418,11 @@ draw_node :: (using editor: *GraphEditor, node: *Node)
             text_position: = pin.position + .{text_x_offset, 0.4};
 
             pin_color: = color_to_u32(pin_type_to_color(pin.definition));
+            if pin.definition.kind == .WILDCARD && pin.target_pin >= 0
+            {
+                pin_color = color_to_u32(pin_type_to_color(get_pin(pin.graph, pin.target_pin).definition));
+            }
+
             fill_color: u32 = xx ifx pin.target_pin >= 0 then pin_color else 0xFF121212;
             draw_list.AddCircleFilled(draw_list, canvas_to_screen(*canvas, pin.position), canvas_to_screen(*canvas, PIN_RADIUS), fill_color);
             draw_list.AddCircle(draw_list, canvas_to_screen(*canvas, pin.position), canvas_to_screen(*canvas, PIN_RADIUS), pin_color, thickness = canvas_to_screen(*canvas, PIN_THICKNESS));
@@ -557,6 +562,7 @@ pin_type_to_color :: (definition: PinDefinition) -> Color
     if definition.kind ==
     {
         case .EXEC; return WHITE;
+        case .WILDCARD; return LIGHTGRAY;
         case;
         {
             if definition.type ==

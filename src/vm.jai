@@ -80,15 +80,98 @@ vm_step :: (vm: *VM)
 
         case .ADD;
         {
-            a: = pop(vm);
             b: = pop(vm);
+            a: = pop(vm);
             assert(a.type == b.type);
             result: Value = .{ type = a.type };
             if a.type ==
             {
                 case .FLOAT; result._float = a._float + b._float;
+                case .INTEGER; result.integer = a.integer + b.integer;
             }
             push(vm, result);
+        }
+
+        case .SUBTRACT;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            result: Value = .{ type = a.type };
+            if a.type ==
+            {
+                case .FLOAT; result._float = a._float - b._float;
+                case .INTEGER; result.integer = a.integer - b.integer;
+            }
+            push(vm, result);
+        }
+
+        case .MULTIPLY;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            result: Value = .{ type = a.type };
+            if a.type ==
+            {
+                case .FLOAT; result._float = a._float * b._float;
+                case .INTEGER; result.integer = a.integer * b.integer;
+            }
+            push(vm, result);
+        }
+
+        case .DIVIDE;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            result: Value = .{ type = a.type };
+            if a.type ==
+            {
+                case .FLOAT; result._float = a._float / b._float;
+                case .INTEGER; result.integer = a.integer / b.integer;
+            }
+            push(vm, result);
+        }
+
+        case .NEGATE;
+        {
+            a: = pop(vm);
+            result: Value = .{ type = a.type };
+            if a.type ==
+            {
+                case .FLOAT; result._float = -a._float;
+                case .INTEGER; result.integer = -a.integer;
+            }
+            push(vm, result);
+        }
+
+        case .CAST;
+        {
+            a: = pop(vm);
+            source_type: = a.type;
+            target_type: ValueType = xx read_byte(vm);
+
+            if source_type ==
+            {
+                case .INTEGER;
+                {
+                    if target_type ==
+                    {
+                        case .INTEGER; push(vm, a);
+                        case .FLOAT; push(vm, float_value(a.integer.(float)));
+                    }
+                }
+
+                case .FLOAT;
+                {
+                    if target_type ==
+                    {
+                        case .INTEGER; push(vm, int_value(a._float.(s32)));
+                        case .FLOAT; push(vm, a);
+                    }
+                }
+            }
         }
 
         case .PRINT;

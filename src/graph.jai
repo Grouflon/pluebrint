@@ -35,6 +35,7 @@ PinKind :: enum u8
 {
     EXEC;
     VALUE;
+    WILDCARD;
 }
 
 ValueType :: enum u8
@@ -179,6 +180,8 @@ can_pins_connect :: (a: *Pin, b: *Pin) -> bool
     if b == null return false;
     if a.node == b.node return false;
     if a.direction == b.direction return false;
+    if a.definition.kind == .VALUE && b.definition.kind == .WILDCARD return true;
+    if b.definition.kind == .VALUE && a.definition.kind == .WILDCARD return true;
     if a.definition.kind != b.definition.kind return false;
     if a.definition.type != b.definition.type return false;
 
@@ -276,7 +279,7 @@ remove_node :: (graph: *Graph, node_id: s32)
     remove_node(pool_get(*graph.nodes, node_id));
 }
 
-register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: []PinDefinition, compile_function: CompileFunction) -> *NodeDefinition
+register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: []PinDefinition, compile_function: CompileFunction, category: string = "", aliases: []string = .[]) -> *NodeDefinition
 {
     definition: = New(NodeDefinition);
     definition.name = string_hash(name);
@@ -312,6 +315,28 @@ get_node_definition :: (id: u32) -> *NodeDefinition
     found, definition: = table_find(*node_definition_by_id, id);
     if !found definition = *default_definition;
     return definition;
+}
+
+definition_signature :: (definition: *NodeDefinition) -> string
+{
+    push_allocator(temporary_allocator);
+    builder: String_Builder;
+
+    append(*builder, definition.name.str);
+    if definition.in_pins.count > 0
+    {
+        append(*builder, " (");
+        i: = 0;
+        for pin_definition: definition.in_pins
+        {
+            if pin_definition.kind != .VALUE continue;
+            if i != 0 append(*builder, ",");
+            append(*builder, value_type_to_string(pin_definition.type));
+            i += 1;
+        }
+        append(*builder, ")");
+    }
+    return builder_to_string(*builder);
 }
 
 get_node :: (graph: *Graph, id: s32) -> *Node
@@ -355,9 +380,35 @@ float_pin :: (name: string = "", default_value: float = 0.0) -> PinDefinition
     return .{.VALUE, .FLOAT, string_hash(name), float_value(default_value), 0};
 }
 
+int_pin :: (name: string = "", default_value: s32 = 0) -> PinDefinition
+{
+    return .{.VALUE, .INTEGER, string_hash(name), int_value(default_value), 0};
+}
+
+wildcard_pin :: (name: string = "") -> PinDefinition
+{
+    return .{.WILDCARD, .NONE, string_hash(name), .{}, 0};
+}
+
 float_value :: (value: float) -> Value
 {
     return .{ type = .FLOAT, _float = value };
+}
+
+int_value :: (value: s32) -> Value
+{
+    return .{ type = .INTEGER, integer = value };
+}
+
+value_type_to_string :: (type: ValueType) -> string
+{
+    if type ==
+    {
+        case .BOOL; return "bool";
+        case .FLOAT; return "float";
+        case .INTEGER; return "int";
+        case; return "";
+    }
 }
 
 node_name :: (node: *Node) -> string
@@ -372,6 +423,7 @@ graph_value_to_string :: (value: Value) -> string
     if value.type ==
     {
         case .FLOAT; return tprint("%", FormatFloat.{ value = value._float, zero_removal = .ONE_ZERO_AFTER_DECIMAL });
+        case .INTEGER; return tprint("%", value.integer);
     }
     return "";
 }
@@ -385,6 +437,12 @@ string_to_graph_value :: (type: ValueType, str: string) -> bool, Value
             push_allocator(temporary_allocator);
             success, values: = scan("%f", str);
             if success return true, .{ type = .FLOAT, _float = values[0].value_pointer.(*float).* };
+        }
+        case .INTEGER;
+        {
+            push_allocator(temporary_allocator);
+            success, values: = scan("%d", str);
+            if success return true, .{ type = .INTEGER, integer = xx values[0].value_pointer.(*int).* };
         }
     }
     return false, .{ type = type };
@@ -477,11 +535,6 @@ copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) ->
 
         mark_draw_cache_dirty(new_node);
         array_add(*new_nodes, new_node_id);
-    }
-
-    for pin: destination_graph.pins
-    {
-        log("%: % > %", pin, pin.id, pin.next_pin);
     }
 
     // resolve pin ids

@@ -1,3 +1,5 @@
+https://craftinginterpreters.com/types-of-values.html
+
 # EDITOR
 - undo/redo
 - node filter
@@ -11,8 +13,8 @@
 - Statement return values ? (push into a variable named after pin_id?)
 
 # COMPILER/VM
-- SUBTRACT/MULTIPLY/DIVIDE
 - branch
 - variables
 - for
 - functions
+- coroutines

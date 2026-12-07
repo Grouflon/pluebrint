@@ -109,17 +109,31 @@ write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeI
     ImGui.PopItemWidth();
     ImGui.SameLine();
     ImGui.Text("%", code);
+
+    BYTE_COLOR :: ImGui.ImVec4.{1,1,1,0.6};
+    VALUE_COLOR :: ImGui.ImVec4.{0.22,0.41,0.64,1};
+
     if code == 
     {
         case .CONSTANT;
         {
             constant_index: = (data + 1).(*u16).*;
             ImGui.SameLine();
-            ImGui.TextColored(.{1,1,1,0.6}, "%", constant_index);
+            ImGui.TextColored(BYTE_COLOR, "%", constant_index);
             ImGui.SameLine();
-            ImGui.TextColored(.{0.22,0.41,0.64,1}, "  %", graph_value_to_string(chunk.constants[constant_index]));
+            ImGui.TextColored(VALUE_COLOR, "  %", graph_value_to_string(chunk.constants[constant_index]));
 
             return offset + 3, hovered;
+        }
+
+        case .CAST;
+        {
+            type: = (data + 1).(*u8).*;
+            ImGui.SameLine();
+            ImGui.TextColored(BYTE_COLOR, "%", type);
+            ImGui.SameLine();
+            ImGui.TextColored(VALUE_COLOR, "  %", value_type_to_string(type.(ValueType)));
+            return offset + 2, hovered;
         }
         case; return offset + 1, hovered;
     }

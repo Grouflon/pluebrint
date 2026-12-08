@@ -385,6 +385,11 @@ int_pin :: (name: string = "", default_value: s32 = 0) -> PinDefinition
     return .{.VALUE, .INTEGER, string_hash(name), int_value(default_value), 0};
 }
 
+bool_pin :: (name: string = "", default_value: bool = false) -> PinDefinition
+{
+    return .{.VALUE, .BOOL, string_hash(name), bool_value(default_value), 0};
+}
+
 wildcard_pin :: (name: string = "") -> PinDefinition
 {
     return .{.WILDCARD, .NONE, string_hash(name), .{}, 0};
@@ -398,6 +403,11 @@ float_value :: (value: float) -> Value
 int_value :: (value: s32) -> Value
 {
     return .{ type = .INTEGER, integer = value };
+}
+
+bool_value :: (value: bool) -> Value
+{
+    return .{ type = .BOOL, boolean = value };
 }
 
 value_type_to_string :: (type: ValueType) -> string
@@ -422,6 +432,7 @@ graph_value_to_string :: (value: Value) -> string
 {
     if value.type ==
     {
+        case .BOOL; return tprint("%", value.boolean);
         case .FLOAT; return tprint("%", FormatFloat.{ value = value._float, zero_removal = .ONE_ZERO_AFTER_DECIMAL });
         case .INTEGER; return tprint("%", value.integer);
     }

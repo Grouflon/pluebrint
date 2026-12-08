@@ -15,6 +15,13 @@
 			}
 		},
 		{
+			"id": 2,
+			"value": {
+				"type": "FLOAT",
+				"value": 1
+			}
+		},
+		{
 			"id": 3,
 			"value": {
 				"type": "FLOAT",
@@ -48,6 +55,41 @@
 				"type": "FLOAT",
 				"value": 12.1
 			}
+		},
+		{
+			"id": 8,
+			"value": {
+				"type": "INTEGER",
+				"value": 1
+			}
+		},
+		{
+			"id": 9,
+			"value": {
+				"type": "INTEGER",
+				"value": 2
+			}
+		},
+		{
+			"id": 10,
+			"value": {
+				"type": "FLOAT",
+				"value": 2
+			}
+		},
+		{
+			"id": 11,
+			"value": {
+				"type": "FLOAT",
+				"value": 1
+			}
+		},
+		{
+			"id": 12,
+			"value": {
+				"type": "FLOAT",
+				"value": 0
+			}
 		}
 	],
 	"nodes": [
@@ -59,8 +101,8 @@
 				"first_out_pin": 2,
 				"id": 0,
 				"position": [
-					18.268749,
-					28.5625
+					9.268749,
+					28.6875
 				]
 			}
 		},
@@ -72,8 +114,8 @@
 				"first_out_pin": 5,
 				"id": 1,
 				"position": [
-					18.206249,
-					22.625
+					9.206249,
+					22.75
 				]
 			}
 		},
@@ -85,8 +127,8 @@
 				"first_out_pin": 8,
 				"id": 2,
 				"position": [
-					17.956249,
-					16.0625
+					8.956249,
+					16.1875
 				]
 			}
 		},
@@ -98,8 +140,8 @@
 				"first_out_pin": 9,
 				"id": 3,
 				"position": [
-					41.349998,
-					30.4375
+					39.162498,
+					32.75
 				]
 			}
 		},
@@ -111,8 +153,8 @@
 				"first_out_pin": 12,
 				"id": 4,
 				"position": [
-					17.893749,
-					9.8125
+					8.893749,
+					9.9375
 				]
 			}
 		},
@@ -124,8 +166,8 @@
 				"first_out_pin": 15,
 				"id": 5,
 				"position": [
-					50.037498,
-					29.1875
+					49.474998,
+					31.4375
 				]
 			}
 		},
@@ -137,8 +179,8 @@
 				"first_out_pin": 17,
 				"id": 6,
 				"position": [
-					29.450001,
-					9.5625
+					20.450001,
+					9.6875
 				]
 			}
 		},
@@ -150,8 +192,8 @@
 				"first_out_pin": 20,
 				"id": 7,
 				"position": [
-					34.956249,
-					22.125
+					25.956249,
+					22.25
 				]
 			}
 		},
@@ -163,8 +205,8 @@
 				"first_out_pin": 22,
 				"id": 8,
 				"position": [
-					38.581249,
-					16.5625
+					29.581249,
+					16.6875
 				]
 			}
 		},
@@ -176,8 +218,47 @@
 				"first_out_pin": 25,
 				"id": 9,
 				"position": [
-					40.393749,
-					11.9375
+					31.393749,
+					12.0625
+				]
+			}
+		},
+		{
+			"id": 10,
+			"value": {
+				"definition_id": 730643783,
+				"first_in_pin": 26,
+				"first_out_pin": 28,
+				"id": 10,
+				"position": [
+					21.581249,
+					30.875
+				]
+			}
+		},
+		{
+			"id": 11,
+			"value": {
+				"definition_id": 4134520925,
+				"first_in_pin": 29,
+				"first_out_pin": 34,
+				"id": 11,
+				"position": [
+					37.012501,
+					24.1875
+				]
+			}
+		},
+		{
+			"id": 12,
+			"value": {
+				"definition_id": 2841411357,
+				"first_in_pin": 31,
+				"first_out_pin": 33,
+				"id": 12,
+				"position": [
+					30.018749,
+					35.1875
 				]
 			}
 		}
@@ -405,7 +486,7 @@
 				"id": 14,
 				"next_pin": -1,
 				"node": 5,
-				"target_pin": 25
+				"target_pin": 34
 			}
 		},
 		{
@@ -570,6 +651,141 @@
 				"id": 25,
 				"next_pin": -1,
 				"node": 9,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 26,
+			"value": {
+				"constant": 8,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "INTEGER"
+				},
+				"id": 26,
+				"next_pin": 27,
+				"node": 10,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 27,
+			"value": {
+				"constant": 9,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "INTEGER"
+				},
+				"id": 27,
+				"next_pin": -1,
+				"node": 10,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 28,
+			"value": {
+				"constant": -1,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "BOOL"
+				},
+				"id": 28,
+				"next_pin": -1,
+				"node": 10,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 29,
+			"value": {
+				"constant": 11,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "FLOAT"
+				},
+				"id": 29,
+				"next_pin": 30,
+				"node": 11,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 30,
+			"value": {
+				"constant": 12,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "FLOAT"
+				},
+				"id": 30,
+				"next_pin": -1,
+				"node": 11,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 31,
+			"value": {
+				"constant": 2,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "FLOAT"
+				},
+				"id": 31,
+				"next_pin": 32,
+				"node": 12,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 32,
+			"value": {
+				"constant": 10,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "FLOAT"
+				},
+				"id": 32,
+				"next_pin": -1,
+				"node": 12,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 33,
+			"value": {
+				"constant": -1,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "BOOL"
+				},
+				"id": 33,
+				"next_pin": -1,
+				"node": 12,
+				"target_pin": -1
+			}
+		},
+		{
+			"id": 34,
+			"value": {
+				"constant": -1,
+				"definition": {
+					"kind": "VALUE",
+					"name": "",
+					"type": "BOOL"
+				},
+				"id": 34,
+				"next_pin": -1,
+				"node": 11,
 				"target_pin": 14
 			}
 		}

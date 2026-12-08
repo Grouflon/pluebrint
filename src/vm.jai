@@ -78,6 +78,16 @@ vm_step :: (vm: *VM)
             push(vm, read_constant(vm));
         }
 
+        case .TRUE;
+        {
+            push(vm, bool_value(true));
+        }
+
+        case .FALSE;
+        {
+            push(vm, bool_value(false));
+        }
+
         case .ADD;
         {
             b: = pop(vm);
@@ -88,6 +98,7 @@ vm_step :: (vm: *VM)
             {
                 case .FLOAT; result._float = a._float + b._float;
                 case .INTEGER; result.integer = a.integer + b.integer;
+                case; assert(false);
             }
             push(vm, result);
         }
@@ -102,6 +113,7 @@ vm_step :: (vm: *VM)
             {
                 case .FLOAT; result._float = a._float - b._float;
                 case .INTEGER; result.integer = a.integer - b.integer;
+                case; assert(false);
             }
             push(vm, result);
         }
@@ -116,6 +128,7 @@ vm_step :: (vm: *VM)
             {
                 case .FLOAT; result._float = a._float * b._float;
                 case .INTEGER; result.integer = a.integer * b.integer;
+                case; assert(false);
             }
             push(vm, result);
         }
@@ -130,6 +143,7 @@ vm_step :: (vm: *VM)
             {
                 case .FLOAT; result._float = a._float / b._float;
                 case .INTEGER; result.integer = a.integer / b.integer;
+                case; assert(false);
             }
             push(vm, result);
         }
@@ -146,6 +160,53 @@ vm_step :: (vm: *VM)
             push(vm, result);
         }
 
+        case .NOT;
+        {
+            a: = pop(vm);
+            assert(a.type == .BOOL);
+            push(vm, bool_value(!a.boolean));
+        }
+
+        case .EQUAL;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            if a.type ==
+            {
+                case .BOOL; push(vm, bool_value(a.boolean == b.boolean));
+                case .INTEGER; push(vm, bool_value(a.integer == b.integer));
+                case .FLOAT; push(vm, bool_value(a._float == b._float));
+                case; assert(false);
+            }
+        }
+
+        case .LESS;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            if a.type ==
+            {
+                case .INTEGER; push(vm, bool_value(a.integer < b.integer));
+                case .FLOAT; push(vm, bool_value(a._float < b._float));
+                case; assert(false);
+            }
+        }
+
+        case .GREATER;
+        {
+            b: = pop(vm);
+            a: = pop(vm);
+            assert(a.type == b.type);
+            if a.type ==
+            {
+                case .INTEGER; push(vm, bool_value(a.integer > b.integer));
+                case .FLOAT; push(vm, bool_value(a._float > b._float));
+                case; assert(false);
+            }
+        }
+
         case .CAST;
         {
             a: = pop(vm);
@@ -154,10 +215,21 @@ vm_step :: (vm: *VM)
 
             if source_type ==
             {
+                case .BOOL;
+                {
+                    if target_type ==
+                    {
+                        case .BOOL; push(vm, a);
+                        case .INTEGER; push(vm, int_value(xx a.boolean));
+                        case .FLOAT; push(vm, float_value(xx a.boolean));
+                    }
+                }
+
                 case .INTEGER;
                 {
                     if target_type ==
                     {
+                        case .BOOL; push(vm, bool_value(xx a.integer));
                         case .INTEGER; push(vm, a);
                         case .FLOAT; push(vm, float_value(a.integer.(float)));
                     }
@@ -167,6 +239,7 @@ vm_step :: (vm: *VM)
                 {
                     if target_type ==
                     {
+                        case .BOOL; push(vm, bool_value(xx a._float));
                         case .INTEGER; push(vm, int_value(a._float.(s32)));
                         case .FLOAT; push(vm, a);
                     }
@@ -178,6 +251,11 @@ vm_step :: (vm: *VM)
         {
             value: = pop(vm);
             array_add(*vm.log, copy_string(graph_value_to_string(value)));
+        }
+
+        case;
+        {
+            assert(false, "unhandled opcode");
         }
     }
 }

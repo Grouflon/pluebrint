@@ -431,32 +431,47 @@ draw_node :: (using editor: *GraphEditor, node: *Node)
             if pin.constant >= 0
             {
                 constant: = get_constant(graph, pin.constant);
-
-                ImGui.SetCursorScreenPos(canvas_to_screen(*canvas, text_position + .{pin.definition.name_width + PIN_CONSTANT_MARGIN, 0.2/* - 0.02 * canvas.zoom.x*/}));
-
-                str: = graph_value_to_string(constant.*);;
                 key: = temp_c_string(tprint("##pin%",pin.id));
-                BUFFER_SIZE :: 256;
-                assert(str.count < BUFFER_SIZE-1);
-                buffer: [BUFFER_SIZE]u8;
-                memcpy(buffer.data, str.data, str.count);
-                buffer[str.count] = 0;
+                ImGui.SetCursorScreenPos(canvas_to_screen(*canvas, text_position + .{pin.definition.name_width + PIN_CONSTANT_MARGIN, 0.2/* - 0.02 * canvas.zoom.x*/}));
+                graph_modified: = false;
 
-                ImGui.SetNextItemWidth(pin.constant_field_imgui_width * canvas.zoom.x);
-                if ImGui.InputText(key, buffer.data, BUFFER_SIZE, flags = .AutoSelectAll)
+                if constant.type == .BOOL
+                {
+                    if ImGui.Checkbox(key, *constant.boolean)
+                    {
+                        graph_modified = true;
+                    }
+                }
+                else
+                {
+                    str: = graph_value_to_string(constant.*);;
+                    BUFFER_SIZE :: 256;
+                    assert(str.count < BUFFER_SIZE-1);
+                    buffer: [BUFFER_SIZE]u8;
+                    memcpy(buffer.data, str.data, str.count);
+                    buffer[str.count] = 0;
+
+                    ImGui.SetNextItemWidth(pin.constant_field_imgui_width * canvas.zoom.x);
+                    if ImGui.InputText(key, buffer.data, BUFFER_SIZE, flags = .AutoSelectAll)
+                    {
+                        graph_modified = true;
+                        success, value: = string_to_graph_value(constant.type, to_string(buffer));
+                        if success
+                        {
+                            constant.* = value;
+                        }
+                    }
+                    if ImGui.IsItemActive()
+                    {
+                        mark_draw_cache_dirty(pin);
+                    }
+                }
+
+                if graph_modified
                 {
                     mark_draw_cache_dirty(pin);
-                    success, value: = string_to_graph_value(constant.type, to_string(buffer));
-                    if success
-                    {
-                        constant.* = value;
-                    }
                     mark_graph_modified(pin.graph);
                     clear_compiler(compiler);
-                }
-                if ImGui.IsItemActive()
-                {
-                    mark_draw_cache_dirty(pin);
                 }
             }
 
@@ -525,7 +540,14 @@ refresh_draw_cache :: (node: *Node)
             if pin.constant >= 0
             {
                 constant: = get_constant(graph, pin.constant);
-                pin.constant_field_imgui_width = ImGui.CalcTextSize(temp_c_string(graph_value_to_string(constant))).x + style.FramePadding.x * 2.0;
+                if constant.type == .BOOL
+                {
+                    pin.constant_field_imgui_width = 15.0;
+                }
+                else
+                {
+                    pin.constant_field_imgui_width = ImGui.CalcTextSize(temp_c_string(graph_value_to_string(constant))).x + style.FramePadding.x * 2.0;
+                }
                 width += PIN_CONSTANT_MARGIN + imgui_to_canvas(pin.constant_field_imgui_width);
             }
             else

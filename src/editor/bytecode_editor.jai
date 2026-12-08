@@ -11,9 +11,11 @@ bytecode_editor_shutdown :: (using editor: *BytecodeEditor)
 
 }
 
+
+
 bytecode_editor_update :: (using editor: *BytecodeEditor)
 {
-    if ImGui.Button("Compile & Run")
+    compile :: (using editor: *BytecodeEditor) -> bool
     {
         starting_node: *Node;
         for node: graph.nodes
@@ -29,13 +31,31 @@ bytecode_editor_update :: (using editor: *BytecodeEditor)
         {
             start_compilation(compiler, starting_node);
         }
+        return compiler.compilation_status == .SUCCESS;
+    }
 
+    run :: (using editor: *BytecodeEditor)
+    {
         if compiler.compilation_status == .SUCCESS
         {
             vm_init(vm, compiler.chunk);
             vm_run(vm);
         }
     }
+
+    if ImGui.Button("Compile & Run")
+    {
+        if compile(editor)
+        {
+            run(editor);
+        }
+    }
+    ImGui.SameLine();
+    if ImGui.Button("Compile")
+    {
+        compile(editor);
+    }
+    
     color: = Vector4.{1,1,1,0.5};
     if compiler.compilation_status ==
     {

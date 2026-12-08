@@ -34,6 +34,7 @@ register_base_node_definitions :: ()
 
     register_float_functions();
     register_int_functions();
+    register_bool_functions();
 }
 
 register_float_functions :: ()
@@ -123,7 +124,99 @@ register_float_functions :: ()
             emit_instruction(compiler, .NEGATE);
         },
         "Math",
-        .[ "/" ]
+        .[ "-" ]
+    );
+
+    register_node_definition("Is Equal",
+        .[
+            float_pin(),
+            float_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .EQUAL);
+        },
+        "Math",
+        .[ "==", "=" ]
+    );
+
+    register_node_definition("Is Less",
+        .[
+            float_pin(),
+            float_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .LESS);
+        },
+        "Math",
+        .[ "<" ]
+    );
+
+    register_node_definition("Is Less or Equal",
+        .[
+            float_pin(),
+            float_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .GREATER);
+            emit_instruction(compiler, .NOT);
+        },
+        "Math",
+        .[ "<=" ]
+    );
+
+    register_node_definition("Is Greater",
+        .[
+            float_pin(),
+            float_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .GREATER);
+        },
+        "Math",
+        .[ ">" ]
+    );
+
+    register_node_definition("Is Greater or Equal",
+        .[
+            float_pin(),
+            float_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .LESS);
+            emit_instruction(compiler, .NOT);
+        },
+        "Math",
+        .[ ">=" ]
     );
 
     register_node_definition("int to float",
@@ -230,7 +323,99 @@ register_int_functions :: ()
             emit_instruction(compiler, .NEGATE);
         },
         "Math",
-        .[ "/" ]
+        .[ "-" ]
+    );
+
+    register_node_definition("Is Equal",
+        .[
+            int_pin(),
+            int_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .EQUAL);
+        },
+        "Math",
+        .[ "==", "=" ]
+    );
+
+    register_node_definition("Is Less",
+        .[
+            int_pin(),
+            int_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .LESS);
+        },
+        "Math",
+        .[ "<" ]
+    );
+
+    register_node_definition("Is Less or Equal",
+        .[
+            int_pin(),
+            int_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .GREATER);
+            emit_instruction(compiler, .NOT);
+        },
+        "Math",
+        .[ "<=" ]
+    );
+
+    register_node_definition("Is Greater",
+        .[
+            int_pin(),
+            int_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .GREATER);
+        },
+        "Math",
+        .[ ">" ]
+    );
+
+    register_node_definition("Is Greater or Equal",
+        .[
+            int_pin(),
+            int_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .LESS);
+            emit_instruction(compiler, .NOT);
+        },
+        "Math",
+        .[ ">=" ]
     );
 
     register_node_definition("float to int",
@@ -247,5 +432,24 @@ register_int_functions :: ()
         },
         "Cast",
         .[ "cast" ]
+    );
+}
+
+register_bool_functions :: ()
+{
+    register_node_definition("Not",
+        .[
+            bool_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            emit_instruction(compiler, .NOT);
+        },
+        "Math",
+        .[ "!" ]
     );
 }

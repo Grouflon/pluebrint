@@ -9,8 +9,10 @@ ByteCode :: enum u8
     MULTIPLY;
     DIVIDE;
     NEGATE;
-    AND;
-    OR;
+    NOT;
+    EQUAL;
+    LESS;
+    GREATER;
     CAST;
     PRINT;
 }

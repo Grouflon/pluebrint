@@ -6,6 +6,7 @@ VM :: struct
     stack: [STACK_SIZE]Value;
     ip: *u8;
     sp: *Value;
+    gcobject_repository: *GCObjectRepository;
 
     log: [..]string;
 }
@@ -98,6 +99,7 @@ vm_step :: (vm: *VM)
             {
                 case .FLOAT; result._float = a._float + b._float;
                 case .INTEGER; result.integer = a.integer + b.integer;
+                case .STRING; result = string_value(tprint("%%", to_string(a.gcobject.(*StringObject)), to_string(b.gcobject.(*StringObject))), vm.gcobject_repository);
                 case; assert(false);
             }
             push(vm, result);
@@ -177,6 +179,7 @@ vm_step :: (vm: *VM)
                 case .BOOL; push(vm, bool_value(a.boolean == b.boolean));
                 case .INTEGER; push(vm, bool_value(a.integer == b.integer));
                 case .FLOAT; push(vm, bool_value(a._float == b._float));
+                case .STRING; push(vm, bool_value(a.gcobject == b.gcobject));
                 case; assert(false);
             }
         }
@@ -222,6 +225,7 @@ vm_step :: (vm: *VM)
                         case .BOOL; push(vm, a);
                         case .INTEGER; push(vm, int_value(xx a.boolean));
                         case .FLOAT; push(vm, float_value(xx a.boolean));
+                        case .STRING; push(vm, string_value(tprint("%", a.boolean), vm.gcobject_repository));
                     }
                 }
 
@@ -232,6 +236,7 @@ vm_step :: (vm: *VM)
                         case .BOOL; push(vm, bool_value(xx a.integer));
                         case .INTEGER; push(vm, a);
                         case .FLOAT; push(vm, float_value(a.integer.(float)));
+                        case .STRING; push(vm, string_value(tprint("%", a.integer), vm.gcobject_repository));
                     }
                 }
 
@@ -242,6 +247,7 @@ vm_step :: (vm: *VM)
                         case .BOOL; push(vm, bool_value(xx a._float));
                         case .INTEGER; push(vm, int_value(a._float.(s32)));
                         case .FLOAT; push(vm, a);
+                        case .STRING; push(vm, string_value(tprint("%", a._float), vm.gcobject_repository));
                     }
                 }
             }

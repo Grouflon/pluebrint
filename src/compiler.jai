@@ -158,8 +158,7 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
             {
                 emit_instruction(compiler, ifx constant.boolean then .TRUE else .FALSE);
             }
-            case .INTEGER; #through;
-            case .FLOAT;
+            case;
             {
                 constant_id: = add_constant(compiler.chunk, constant.*);
                 emit_instruction(compiler, .CONSTANT, constant_id);

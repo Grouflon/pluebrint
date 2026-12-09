@@ -35,6 +35,7 @@ register_base_node_definitions :: ()
     register_float_functions();
     register_int_functions();
     register_bool_functions();
+    register_string_functions();
 }
 
 register_float_functions :: ()
@@ -219,7 +220,7 @@ register_float_functions :: ()
         .[ ">=" ]
     );
 
-    register_node_definition("int to float",
+    register_node_definition("To float",
         .[
             int_pin(),
         ],
@@ -233,6 +234,21 @@ register_float_functions :: ()
         },
         "Cast",
         .[ "cast" ]
+    );
+
+    register_node_definition("Float Literal",
+        .[
+            float_pin(),
+        ],
+        .[
+            float_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+        },
+        "Variable",
+        .[ "Float Value" ]
     );
 }
 
@@ -418,7 +434,7 @@ register_int_functions :: ()
         .[ ">=" ]
     );
 
-    register_node_definition("float to int",
+    register_node_definition("To int",
         .[
             float_pin(),
         ],
@@ -432,6 +448,21 @@ register_int_functions :: ()
         },
         "Cast",
         .[ "cast" ]
+    );
+
+    register_node_definition("Int Literal",
+        .[
+            int_pin(),
+        ],
+        .[
+            int_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+        },
+        "Variable",
+        .[ "Int Value" ]
     );
 }
 
@@ -451,5 +482,74 @@ register_bool_functions :: ()
         },
         "Math",
         .[ "!" ]
+    );
+
+    register_node_definition("Bool Literal",
+        .[
+            bool_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+        },
+        "Variable",
+        .[ "Bool Value" ]
+    );
+}
+
+register_string_functions :: ()
+{
+    register_node_definition("Concatenate",
+        .[
+            string_pin(),
+            string_pin(),
+        ],
+        .[
+            string_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .ADD);
+        },
+        "String",
+        .[ "Add", "+" ]
+    );
+
+    register_node_definition("Is Equal",
+        .[
+            string_pin(),
+            string_pin(),
+        ],
+        .[
+            bool_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .EQUAL);
+        },
+        "String",
+        .[ "==", "=" ]
+    );
+
+    register_node_definition("String Literal",
+        .[
+            string_pin(),
+        ],
+        .[
+            string_pin(),
+        ],
+        (compiler: *Compiler)
+        {
+            evaluate_in_pin(compiler, 0);
+        },
+        "Variable",
+        .[ "String Value" ]
     );
 }

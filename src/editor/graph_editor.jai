@@ -295,7 +295,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     if copy_requested || cut_requested
     {
         push_allocator(temporary_allocator);
-        temp_graph: Graph;
+        temp_graph: Graph = .{ gcobject_repository = graph.gcobject_repository };
         copy_nodes(*temp_graph, graph, selection);
 
         serializer: JsonSerializer;
@@ -311,7 +311,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     }
     if paste_requested
     {
-        temp_graph: Graph;
+        temp_graph: Graph = .{ gcobject_repository = graph.gcobject_repository };
         success: bool;
         {
             push_allocator(temporary_allocator);
@@ -455,7 +455,7 @@ draw_node :: (using editor: *GraphEditor, node: *Node)
                     if ImGui.InputText(key, buffer.data, BUFFER_SIZE, flags = .AutoSelectAll)
                     {
                         graph_modified = true;
-                        success, value: = string_to_graph_value(constant.type, to_string(buffer));
+                        success, value: = string_to_graph_value(constant.type, to_string(buffer), graph.gcobject_repository);
                         if success
                         {
                             constant.* = value;
@@ -592,6 +592,7 @@ pin_type_to_color :: (definition: PinDefinition) -> Color
                 case .BOOL; return .{149,0,0,255};
                 case .INTEGER; return .{31,227,175,255};
                 case .FLOAT; return .{56,213,0,255};
+                case .STRING; return .{231, 53, 204,255};
                 case; return WHITE;
             }
         }

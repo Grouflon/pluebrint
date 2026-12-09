@@ -1,5 +1,7 @@
 Graph :: struct
 {
+    gcobject_repository: *GCObjectRepository;
+
     nodes: SimplePool(Node); @serialize
     pins: SimplePool(Pin); @serialize
     constants: SimplePool(Value); @serialize
@@ -44,6 +46,7 @@ ValueType :: enum u8
     BOOL;
     INTEGER;
     FLOAT;
+    STRING;
 }
 
 Pin :: struct
@@ -65,12 +68,16 @@ Pin :: struct
     constant_field_imgui_width: float;
 }
 
-Value :: union type: ValueType
+Value :: struct
+    @custom_serialize(serialize_value)
 { 
-    .NONE    ,, none: void;
-    .BOOL    ,, boolean: bool;
-    .INTEGER ,, integer: s32;
-    .FLOAT   ,, _float: float;
+    type: ValueType;
+    union {
+        boolean: bool;
+        integer: s64;
+        _float: float64;
+        gcobject: *GCObject;
+    }
 }
 
 PinDefinition :: struct
@@ -80,6 +87,7 @@ PinDefinition :: struct
     name: StringHash; @serialize
 
     default_value: Value;
+    default_string_value: StringHash;
     name_width: float;
 }
 
@@ -130,25 +138,31 @@ graph_load :: (graph: *Graph, path: string) -> bool
     return true;
 }
 
+#add_context gcobject_repository: *GCObjectRepository;
 graph_serialize :: (serializer: *Serializer, graph: *Graph) -> bool
 {
-    if !serialize(serializer, graph) return false;
-    if serializer.mode == .READ
+    ctx: #Context = context;
+    ctx.gcobject_repository = graph.gcobject_repository;
+    push_context ctx
     {
-        for node: graph.nodes
+        if !serialize(serializer, graph) return false;
+        if serializer.mode == .READ
         {
-            node.graph = graph;
-            refresh_data_cache(node);
-            mark_draw_cache_dirty(node);
-        }
+            for node: graph.nodes
+            {
+                node.graph = graph;
+                refresh_data_cache(node);
+                mark_draw_cache_dirty(node);
+            }
 
-        for pin: graph.pins
-        {
-            assert(pin.graph != null, "orphan pins in the graph");
-            assert(pin.node >= 0, "orphan pins in the graph");
+            for pin: graph.pins
+            {
+                assert(pin.graph != null, "orphan pins in the graph");
+                assert(pin.node >= 0, "orphan pins in the graph");
+            }
         }
+        graph.has_local_modifications = false;
     }
-    graph.has_local_modifications = false;
 
     return true;
 }
@@ -372,27 +386,32 @@ get_constant :: (graph: *Graph, id: s32) -> *Value
 
 exec_pin :: (name: string = "") -> PinDefinition
 {
-    return .{.EXEC, .NONE, string_hash(name), .{}, 0};
+    return .{ kind = .EXEC, name = string_hash(name)};
 }
 
 float_pin :: (name: string = "", default_value: float = 0.0) -> PinDefinition
 {
-    return .{.VALUE, .FLOAT, string_hash(name), float_value(default_value), 0};
+    return .{ kind = .VALUE, type = .FLOAT, name = string_hash(name), default_value = float_value(default_value)};
 }
 
 int_pin :: (name: string = "", default_value: s32 = 0) -> PinDefinition
 {
-    return .{.VALUE, .INTEGER, string_hash(name), int_value(default_value), 0};
+    return .{ kind = .VALUE, type = .INTEGER, name = string_hash(name), default_value = int_value(default_value)};
 }
 
 bool_pin :: (name: string = "", default_value: bool = false) -> PinDefinition
 {
-    return .{.VALUE, .BOOL, string_hash(name), bool_value(default_value), 0};
+    return .{ kind = .VALUE, type = .BOOL, name = string_hash(name), default_value = bool_value(default_value)};
+}
+
+string_pin :: (name: string = "", default_value: string = "") -> PinDefinition
+{
+    return .{ kind = .VALUE, type = .STRING, name = string_hash(name), default_string_value = string_hash(default_value)};
 }
 
 wildcard_pin :: (name: string = "") -> PinDefinition
 {
-    return .{.WILDCARD, .NONE, string_hash(name), .{}, 0};
+    return .{ kind = .WILDCARD, name = string_hash(name)};
 }
 
 float_value :: (value: float) -> Value
@@ -410,14 +429,20 @@ bool_value :: (value: bool) -> Value
     return .{ type = .BOOL, boolean = value };
 }
 
+string_value :: (value: string, repository: *GCObjectRepository) -> Value
+{
+    return .{ type = .STRING, gcobject = get_or_add_gcstring(repository, value) };
+}
+
 value_type_to_string :: (type: ValueType) -> string
 {
-    if type ==
+    if #complete type ==
     {
+        case .NONE; return "none";
         case .BOOL; return "bool";
         case .FLOAT; return "float";
         case .INTEGER; return "int";
-        case; return "";
+        case .STRING; return "string";
     }
 }
 
@@ -435,11 +460,12 @@ graph_value_to_string :: (value: Value) -> string
         case .BOOL; return tprint("%", value.boolean);
         case .FLOAT; return tprint("%", FormatFloat.{ value = value._float, zero_removal = .ONE_ZERO_AFTER_DECIMAL });
         case .INTEGER; return tprint("%", value.integer);
+        case .STRING; return tprint("%", to_string(value.gcobject.(*StringObject)));
     }
     return "";
 }
 
-string_to_graph_value :: (type: ValueType, str: string) -> bool, Value
+string_to_graph_value :: (type: ValueType, str: string, gcobject_repository: *GCObjectRepository) -> bool, Value
 {
     if type ==
     {
@@ -454,6 +480,10 @@ string_to_graph_value :: (type: ValueType, str: string) -> bool, Value
             push_allocator(temporary_allocator);
             success, values: = scan("%d", str);
             if success return true, .{ type = .INTEGER, integer = xx values[0].value_pointer.(*int).* };
+        }
+        case .STRING;
+        {
+            return true, string_value(str, gcobject_repository);
         }
     }
     return false, .{ type = type };
@@ -572,6 +602,37 @@ copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) ->
     return new_nodes;
 }
 
+serialize_value :: (serializer: *Serializer, data: *void, info: *Type_Info, key: string) -> bool
+{
+    value: *Value = xx data;
+    if !serializer_begin_object(serializer, null, key) return false;
+    defer serializer_end_object(serializer);
+
+    if !serialize(serializer, *value.type, "type") return false;
+
+    result: bool;
+    if value.type ==
+    {
+        case .BOOL; result = serialize(serializer, *value.boolean, "value");
+        case .INTEGER; result = serialize(serializer, *value.integer, "value");
+        case .FLOAT; result = serialize(serializer, *value._float, "value");
+        case .STRING;
+        {
+            str: string;
+            if serializer.mode == .WRITE && value.gcobject != null
+            {
+                str = to_string(value.gcobject.(*StringObject));
+            }
+            result = serialize(serializer, *str, "value", *temporary_allocator);
+            if serializer.mode == .READ
+            {
+                value.gcobject = get_or_add_gcstring(context.gcobject_repository, str);
+            }
+        }
+    }
+    return result;
+}
+
 #scope_file
 refresh_data_cache :: (node: *Node)
 {
@@ -605,7 +666,7 @@ add_pin :: (node: *Node, definition: PinDefinition, direction: PinDirection) -> 
 
     if direction == .IN && definition.kind == .VALUE
     {
-        pin.constant = add_constant(node.graph, definition.default_value);
+        add_constant(pin);
     }
 
     first_ptr: *s32;
@@ -660,10 +721,25 @@ add_constant :: (graph: *Graph, value: Value) -> s32
     return id;
 }
 
+add_constant :: (graph: *Graph, value: StringHash) -> s32
+{
+    constant, id: = pool_add(*graph.constants);
+    constant.* = string_value(value.str, graph.gcobject_repository);
+    return id;
+}
+
 add_constant :: (pin: *Pin)
 {
     if pin.constant >= 0 return;
-    pin.constant = add_constant(pin.graph, pin.definition.default_value);
+
+    if pin.definition.type == .STRING
+    {
+        pin.constant = add_constant(pin.graph, pin.definition.default_string_value);
+    }
+    else
+    {
+        pin.constant = add_constant(pin.graph, pin.definition.default_value);
+    }
 }
 
 remove_constant :: (graph: *Graph, index: s32)

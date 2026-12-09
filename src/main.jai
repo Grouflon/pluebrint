@@ -1,4 +1,5 @@
 #load "definitions.jai";
+#load "gc.jai";
 #load "graph.jai";
 #load "compiler.jai";
 #load "vm.jai";
@@ -12,6 +13,7 @@ AppSettings :: struct
 }
 app_settings: AppSettings;
 
+gcobject_repository: GCObjectRepository;
 graph: Graph;
 chunk: Chunk;
 compiler: Compiler;
@@ -23,6 +25,9 @@ bytecode_editor: BytecodeEditor;
 // Application callbacks
 init :: ()
 {
+    graph.gcobject_repository = *gcobject_repository;
+    vm.gcobject_repository = *gcobject_repository;
+
     register_base_node_definitions();
     refresh_definitions_draw_cache();
 
@@ -47,6 +52,7 @@ shutdown :: ()
     vm_shutdown(*vm);
     graph_editor_shutdown(*graph_editor);
     bytecode_editor_shutdown(*bytecode_editor);
+    gcobject_repository_shutdown(*gcobject_repository);
     free(app_settings.edited_file);
     app_settings.edited_file = "";
 }

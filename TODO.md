@@ -1,6 +1,7 @@
-https://craftinginterpreters.com/types-of-values.html
+https://craftinginterpreters.com/jumping-back-and-forth.html
 
 # EDITOR
+- know when text field is edited and handle various things like selection & copy paste
 - undo/redo
 - node filter
 - several tabs
@@ -14,7 +15,7 @@ https://craftinginterpreters.com/types-of-values.html
 
 # COMPILER/VM
 - branch
-- variables
-- for
 - functions
+- variables
+- loops
 - coroutines

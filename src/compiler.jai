@@ -111,7 +111,7 @@ clear_compiler :: (compiler: *Compiler)
     compiler.compilation_status = .NONE;
 }
 
-execute_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
+compile_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 {
     if compiler.had_error return;
 
@@ -191,6 +191,15 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s
     return i;
 }
 
+emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, offset: s16 = 0xffff) -> s64
+{
+    assert(code == .JUMP || code == .JUMP_IF_FALSE);
+    if compiler.had_error return -1;
+    i: =emit_u8(compiler, xx code);
+    emit_s16(compiler, offset);
+    return i;
+}
+
 emit_u8 :: (compiler: *Compiler, byte: u8) -> s64
 {
     array_add(*chunk.code, xx byte);
@@ -222,9 +231,14 @@ emit_s16 :: (compiler: *Compiler, short: s16) -> s64
     return i;
 }
 
-patch_s16 :: (compiler: *Compiler, address: s64, short: s16)
+patch_jump :: (compiler: *Compiler, jump_address: s64)
 {
-    (compiler.chunk.code.data + address).(*s16).* = short;
+    (compiler.chunk.code.data + jump_address + 1).(*s16).* = (chunk_top(compiler) - (jump_address+3)).(s16);
+}
+
+chunk_top :: (compiler: *Compiler) -> s64
+{
+    return compiler.chunk.code.count;
 }
 
 #scope_file

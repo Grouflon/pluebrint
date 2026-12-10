@@ -10,7 +10,7 @@ register_base_node_definitions :: ()
         ],
         (compiler: *Compiler)
         {
-            execute_out_pin(compiler, 0);
+            compile_out_pin(compiler, 0);
         },
     );
 
@@ -26,15 +26,31 @@ register_base_node_definitions :: ()
         (compiler: *Compiler)
         {
             evaluate_in_pin(compiler, 1);
-            else_jump_address: = emit_instruction(compiler, .JUMP_IF_FALSE, 0xffff);
-            execute_out_pin(compiler, 0);
-            end_jump_address: = emit_instruction(compiler, .JUMP, 0xffff);
-            execute_out_pin(compiler, 1);
-            patch_s16(compiler, else_jump_address+1, ((end_jump_address+3)-(else_jump_address+3)).(s16));
-            patch_s16(compiler, end_jump_address+1, (compiler.chunk.code.count-(end_jump_address+3)).(s16));
+            else_jump_address: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
+            compile_out_pin(compiler, 0);
+            end_jump_address: = emit_jump_instruction(compiler, .JUMP);
+            patch_jump(compiler, else_jump_address);
+            compile_out_pin(compiler, 1);
+            patch_jump(compiler, end_jump_address);
         },
         "Flow Control",
         .[ "if", "else" ]
+    );
+
+    register_node_definition("While",
+        .[
+            exec_pin(""),
+            bool_pin("condition"),
+        ],
+        .[
+            exec_pin("finished"),
+            exec_pin("body"),
+        ],
+        (compiler: *Compiler)
+        {
+        },
+        "Flow Control",
+        .[]
     );
 
     register_node_definition("Print",
@@ -49,7 +65,7 @@ register_base_node_definitions :: ()
         {
             evaluate_in_pin(compiler, 1);
             emit_instruction(compiler, .PRINT);
-            execute_out_pin(compiler, 0);
+            compile_out_pin(compiler, 0);
         },
         "",
         .[ "log" ]
@@ -518,12 +534,12 @@ register_bool_functions :: ()
         (compiler: *Compiler)
         {
             evaluate_in_pin(compiler, 0);
-            first_operand_jump: = emit_instruction(compiler, .JUMP_IF_FALSE, 0xffff);
+            first_operand_jump: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
             evaluate_in_pin(compiler, 1);
-            second_operand_jump: = emit_instruction(compiler, .JUMP, 0xffff);
+            second_operand_jump: = emit_jump_instruction(compiler, .JUMP);
+            patch_jump(compiler, first_operand_jump);
             exit_false: = emit_instruction(compiler, .FALSE);
-            patch_s16(compiler, first_operand_jump+1, (exit_false - (first_operand_jump+3)).(s16));
-            patch_s16(compiler, second_operand_jump+1, (exit_false+1 - (second_operand_jump+3)).(s16));
+            patch_jump(compiler, second_operand_jump);
         },
         "Math",
         .[ "&&" ]
@@ -540,14 +556,11 @@ register_bool_functions :: ()
         (compiler: *Compiler)
         {
             evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .JUMP_IF_FALSE);
-            emit_s16(compiler, 3);
-            second_operand_jump: = emit_instruction(compiler, .JUMP, 0xffff);
+            emit_jump_instruction(compiler, .JUMP_IF_FALSE, 4);
+            emit_instruction(compiler, .TRUE);
+            second_operand_jump: = emit_jump_instruction(compiler, .JUMP);
             evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .JUMP);
-            emit_s16(compiler, 1);
-            exit_true: = emit_instruction(compiler, .TRUE);
-            patch_s16(compiler, second_operand_jump+1, (exit_true - (second_operand_jump+3)).(s16));
+            patch_jump(compiler, second_operand_jump);
         },
         "Math",
         .[ "||" ]

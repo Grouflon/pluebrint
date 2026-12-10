@@ -250,7 +250,6 @@ graph_editor_update :: (using editor: *GraphEditor)
             if ImGui.Selectable(temp_c_string(definition_signature(definition)))
             {
                 node: = add_node(graph, definition, context_position);
-                move_nodes_to_target(graph, .[node.id], graph_mouse_position);
                 clear_compiler(compiler);
             }
         }

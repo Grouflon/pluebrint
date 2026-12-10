@@ -52,11 +52,16 @@ vm_step :: (vm: *VM)
         return byte;
     }
 
+    read_short :: (vm: *VM) -> u16
+    {
+        short: = vm.ip.(*u16).*;
+        vm.ip += 2;
+        return short;
+    }
+
     read_constant :: (vm: *VM) -> Value
     {
-        constant_index: = vm.ip.(*u16).*;
-        vm.ip += 2;
-        return vm.chunk.constants[constant_index];
+        return vm.chunk.constants[read_short(vm)];
     }
 
     push :: (vm: *VM, value: Value)
@@ -250,6 +255,23 @@ vm_step :: (vm: *VM)
                         case .STRING; push(vm, string_value(tprint("%", a._float), vm.gcobject_repository));
                     }
                 }
+            }
+        }
+
+        case .JUMP;
+        {
+            offset: = read_short(vm);
+            vm.ip += offset;
+        }
+
+        case .JUMP_IF_FALSE;
+        {
+            offset: = read_short(vm);
+            value: = pop(vm);
+            assert(value.type == .BOOL);
+            if !value.boolean
+            {
+                vm.ip += offset;
             }
         }
 

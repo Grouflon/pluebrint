@@ -14,6 +14,8 @@ ByteCode :: enum u8
     LESS;
     GREATER;
     CAST;
+    JUMP;
+    JUMP_IF_FALSE;
     PRINT;
 }
 
@@ -167,36 +169,38 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
     }
 }
 
-emit_instruction :: (using compiler: *Compiler, code: ByteCode)
+emit_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
 {
-    if compiler.had_error return;
-    write_u8(compiler, xx code);
+    if compiler.had_error return -1;
+    return emit_u8(compiler, xx code);
 }
 
-emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8)
+emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8) -> s64
 {
-    if compiler.had_error return;
-    write_u8(compiler, xx code);
-    write_u8(compiler, byte);
+    if compiler.had_error return -1;
+    i: = emit_u8(compiler, xx code);
+    emit_u8(compiler, byte);
+    return i;
 }
 
-emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16)
+emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s64
 {
-    if compiler.had_error return;
-    write_u8(compiler, xx code);
-    write_u16(compiler, short);
+    if compiler.had_error return -1;
+    i: =emit_u8(compiler, xx code);
+    emit_u16(compiler, short);
+    return i;
 }
 
-#scope_file
-write_u8 :: (compiler: *Compiler, byte: u8)
+emit_u8 :: (compiler: *Compiler, byte: u8) -> s64
 {
     array_add(*chunk.code, xx byte);
 
     debug_info: = get_or_add_debug_info(compiler);
     debug_info.length += 1;
+    return chunk.code.count-1;
 }
 
-write_u16 :: (compiler: *Compiler, short: u16)
+emit_u16 :: (compiler: *Compiler, short: u16) -> s64
 {
     i: = compiler.chunk.code.count;
     array_resize(*compiler.chunk.code, i+2);
@@ -204,7 +208,26 @@ write_u16 :: (compiler: *Compiler, short: u16)
 
     debug_info: = get_or_add_debug_info(compiler);
     debug_info.length += 2;
+    return i;
 }
+
+emit_s16 :: (compiler: *Compiler, short: s16) -> s64
+{
+    i: = compiler.chunk.code.count;
+    array_resize(*compiler.chunk.code, i+2);
+    (compiler.chunk.code.data + i).(*s16).* = short;
+
+    debug_info: = get_or_add_debug_info(compiler);
+    debug_info.length += 2;
+    return i;
+}
+
+patch_s16 :: (compiler: *Compiler, address: s64, short: s16)
+{
+    (compiler.chunk.code.data + address).(*s16).* = short;
+}
+
+#scope_file
 
 get_or_add_debug_info :: (compiler: *Compiler) -> *NodeInfo
 {

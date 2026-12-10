@@ -155,6 +155,16 @@ write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeI
             ImGui.TextColored(VALUE_COLOR, "  %", value_type_to_string(type.(ValueType)));
             return offset + 2, hovered;
         }
+
+        case .JUMP; #through;
+        case .JUMP_IF_FALSE;
+        {
+            jump_offset: = (data + 1).(*s16).*;
+            ImGui.SameLine();
+            ImGui.TextColored(BYTE_COLOR, "%", jump_offset);
+            return offset + 3, hovered;
+        }
+
         case; return offset + 1, hovered;
     }
 }

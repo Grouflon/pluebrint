@@ -3,11 +3,11 @@ STACK_SIZE :: 1024;
 VM :: struct
 {
     chunk: *Chunk;
-    stack: [STACK_SIZE]Value;
+    gcobject_repository: *GCObjectRepository;
     ip: *u8;
     sp: *Value;
-    gcobject_repository: *GCObjectRepository;
-
+    stack: [STACK_SIZE]Value;
+    globals: Table(*StringObject, Value);
     log: [..]string;
 }
 
@@ -45,23 +45,37 @@ vm_run :: (vm: *VM)
 
 vm_step :: (vm: *VM)
 {
-    read_byte :: (vm: *VM) -> u8
+    read_u8 :: (vm: *VM) -> u8
     {
         byte: = vm.ip.*;
         vm.ip += 1;
         return byte;
     }
 
-    read_short :: (vm: *VM) -> u16
+    read_u16 :: (vm: *VM) -> u16
     {
         short: = vm.ip.(*u16).*;
         vm.ip += 2;
         return short;
     }
 
+    read_s16 :: (vm: *VM) -> s16
+    {
+        short: = vm.ip.(*s16).*;
+        vm.ip += 2;
+        return short;
+    }
+
     read_constant :: (vm: *VM) -> Value
     {
-        return vm.chunk.constants[read_short(vm)];
+        return vm.chunk.constants[read_u16(vm)];
+    }
+
+    read_string :: (vm: *VM) -> *StringObject
+    {
+        value: = read_constant(vm);
+        assert(value.type == .STRING);
+        return xx value.gcobject;
     }
 
     push :: (vm: *VM, value: Value)
@@ -76,7 +90,7 @@ vm_step :: (vm: *VM)
         return vm.sp.*;
     }
 
-    code: ByteCode = xx read_byte(vm);
+    code: ByteCode = xx read_u8(vm);
     if code ==
     {
         case .CONSTANT;
@@ -219,7 +233,7 @@ vm_step :: (vm: *VM)
         {
             a: = pop(vm);
             source_type: = a.type;
-            target_type: ValueType = xx read_byte(vm);
+            target_type: ValueType = xx read_u8(vm);
 
             if source_type ==
             {
@@ -260,19 +274,34 @@ vm_step :: (vm: *VM)
 
         case .JUMP;
         {
-            offset: = read_short(vm);
+            offset: = read_s16(vm);
             vm.ip += offset;
         }
 
         case .JUMP_IF_FALSE;
         {
-            offset: = read_short(vm);
+            offset: = read_s16(vm);
             value: = pop(vm);
             assert(value.type == .BOOL);
             if !value.boolean
             {
                 vm.ip += offset;
             }
+        }
+
+        case .GET_GLOBAL;
+        {
+            str: = read_string(vm);
+            found, value: = table_find(*vm.globals, str);
+            assert(found);
+            push(vm, value);
+        }
+
+        case .SET_GLOBAL;
+        {
+            str: = read_string(vm);
+            value: = pop(vm);
+            table_set(*vm.globals, str, value);
         }
 
         case .PRINT;

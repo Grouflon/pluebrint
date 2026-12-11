@@ -48,6 +48,13 @@ register_base_node_definitions :: ()
         ],
         (compiler: *Compiler)
         {
+            loop_begin: = chunk_top(compiler);
+            evaluate_in_pin(compiler, 1);
+            condition_jump: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
+            compile_out_pin(compiler, 1);
+            emit_jump_instruction(compiler, .JUMP, loop_begin);
+            patch_jump(compiler, condition_jump);
+            compile_out_pin(compiler, 0);
         },
         "Flow Control",
         .[]
@@ -69,6 +76,40 @@ register_base_node_definitions :: ()
         },
         "",
         .[ "log" ]
+    );
+
+    register_node_definition("Get Index",
+        .[
+        ],
+        .[
+            int_pin("out"),
+        ],
+        (compiler: *Compiler)
+        {
+            name_index: = get_or_add_constant(compiler.chunk, string_value("index", compiler.gcobject_repository));
+            emit_instruction(compiler, .GET_GLOBAL, name_index);
+        },
+        "",
+        .[ "" ]
+    );
+
+    register_node_definition("Set Index",
+        .[
+            exec_pin(""),
+            int_pin("value"),
+        ],
+        .[
+            exec_pin(""),
+        ],
+        (compiler: *Compiler)
+        {
+            name_index: = get_or_add_constant(compiler.chunk, string_value("index", compiler.gcobject_repository));
+            evaluate_in_pin(compiler, 1);
+            emit_instruction(compiler, .SET_GLOBAL, name_index);
+            compile_out_pin(compiler, 0);
+        },
+        "",
+        .[ "" ]
     );
 
     register_float_functions();

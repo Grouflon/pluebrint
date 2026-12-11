@@ -26,12 +26,15 @@ bytecode_editor: BytecodeEditor;
 init :: ()
 {
     graph.gcobject_repository = *gcobject_repository;
+    compiler.gcobject_repository = *gcobject_repository;
     vm.gcobject_repository = *gcobject_repository;
 
     register_base_node_definitions();
     refresh_definitions_draw_cache();
 
     graph_load(*graph, app_settings.edited_file);
+
+    add_global(*graph, "index", int_value(0));
 
     compiler.chunk = *chunk;
 

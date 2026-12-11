@@ -11,7 +11,8 @@ GraphEditor :: struct
     context_position: Vector2;
     selection: [..]s32;
     drag_start: Vector2;
-    dragged_pin: s32;
+    dragged_pin: s32 = -1;
+    previous_dragged_pin_target: s32 = -1;
     drag_mode: DragMode;
 }
 
@@ -38,6 +39,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     right_mouse_down: = ImGui.IsMouseDown(.Right);
     right_mouse_released: = ImGui.IsMouseReleased(.Right);
     alt_down: = ImGui.IsKeyDown(.Mod_Alt);
+    ctrl_down: = ImGui.IsKeyDown(.Mod_Ctrl);
     copy_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_C));
     cut_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_X));
     paste_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_V));
@@ -201,17 +203,36 @@ graph_editor_update :: (using editor: *GraphEditor)
 
         if left_mouse_pressed
         {
-            if alt_down && hovered_pin >= 0
+            drag_start = graph_mouse_position;
+        }
+
+        if left_mouse_pressed && hovered_pin >= 0
+        {
+            pin: = get_pin(graph, hovered_pin);
+            if alt_down
             {
-                pin: = get_pin(graph, hovered_pin);
                 clear_pin(pin);
                 drag_mode = .DUMMY;
                 clear_compiler(compiler);
             }
+            else if ctrl_down && pin.target_pin >= 0
+            {
+                dragged_pin = pin.target_pin;
+                previous_dragged_pin_target = pin.id;
+            }
+            else
+            {
+                dragged_pin = hovered_pin;
+                previous_dragged_pin_target = pin.target_pin;
+            }
+        }
 
-            // Selection
-            drag_start = graph_mouse_position;
-            dragged_pin = hovered_pin;
+        if right_mouse_pressed && drag_mode == .PIN
+        {
+            assert(dragged_pin >= 0);
+            connect_pins(get_pin(graph, dragged_pin), get_pin(graph, previous_dragged_pin_target));
+            drag_mode = .NONE;
+            dragged_pin = -1;
         }
 
         if drag_mode == .NONE && left_mouse_down && previous_graph_mouse_position == drag_start && graph_mouse_position != drag_start
@@ -219,6 +240,8 @@ graph_editor_update :: (using editor: *GraphEditor)
             if dragged_pin >= 0
             {
                 drag_mode = .PIN;
+                pin: = get_pin(graph, dragged_pin);
+                clear_pin(pin);
             }
             else if hovered_node >= 0
             {
@@ -262,7 +285,15 @@ graph_editor_update :: (using editor: *GraphEditor)
     {
         if hovered_pin >= 0
         {
-            ImGui.SetMouseCursor(.Cross);
+            pin: = get_pin(graph, hovered_pin);
+            if pin.target_pin >= 0 && ctrl_down
+            {
+                ImGui.SetMouseCursor(.ResizeAll);
+            }
+            else
+            {
+                ImGui.SetMouseCursor(.Cross);
+            }
         }
         else if hovered_node >= 0
         {

@@ -5,6 +5,7 @@ Graph :: struct
     nodes: SimplePool(Node); @serialize
     pins: SimplePool(Pin); @serialize
     constants: SimplePool(Value); @serialize
+    globals: Table(StringHash, s32); @serialize
 
     dirty_nodes: Table(s32, u8);
     has_local_modifications: bool;
@@ -80,6 +81,20 @@ Value :: struct
     }
 }
 
+operator == :: (a: Value, b: Value) -> bool
+{
+    if a.type != b.type return false;
+
+    if #complete a.type ==
+    {
+        case .NONE; return true;
+        case .BOOL; return a.boolean == b.boolean;
+        case .INTEGER; return a.integer == b.integer;
+        case .FLOAT; return a._float == b._float;
+        case .STRING; return a.gcobject == b.gcobject;
+    }
+}
+
 PinDefinition :: struct
 {
     kind: PinKind; @serialize
@@ -112,6 +127,7 @@ graph_shutdown :: (graph: *Graph)
     pool_reset(*graph.nodes);
     pool_reset(*graph.pins);
     table_reset_and_free(*graph.dirty_nodes);
+    table_reset_and_free(*graph.globals);
 }
 
 graph_save :: (graph: *Graph, path: string) -> bool
@@ -204,6 +220,18 @@ can_pins_connect :: (a: *Pin, b: *Pin) -> bool
 
 connect_pins :: (a: *Pin, b: *Pin) -> bool
 {
+    if a != null && b == null
+    {
+        clear_pin(a);
+        return true;
+    }
+
+    if b != null && a == null
+    {
+        clear_pin(b);
+        return true;
+    }
+
     if !can_pins_connect(a, b) return false;
     if a.target_pin == b.id return true;
 
@@ -633,6 +661,23 @@ serialize_value :: (serializer: *Serializer, data: *void, info: *Type_Info, key:
     return result;
 }
 
+add_global :: (graph: *Graph, name: string, value: Value)
+{
+    hash: = string_hash(name);
+
+    found, value_constant_index: = table_find(*graph.globals, hash);
+    if found
+    {
+        pool_get(*graph.constants, value_constant_index).* = value;
+    }
+    else
+    {
+        value_constant_index = add_constant(graph, value);
+        table_set(*graph.globals, string_hash(name), value_constant_index);
+    }
+    mark_graph_modified(graph);
+}
+
 #scope_file
 refresh_data_cache :: (node: *Node)
 {
@@ -691,6 +736,7 @@ add_pin :: (node: *Node, definition: PinDefinition, direction: PinDirection) -> 
         }
         pin.next_pin = id;
     }
+    mark_graph_modified(node.graph);
 
     return pin;
 }
@@ -718,6 +764,7 @@ add_constant :: (graph: *Graph, value: Value) -> s32
 {
     constant, id: = pool_add(*graph.constants);
     constant.* = value;
+    mark_graph_modified(graph);
     return id;
 }
 
@@ -725,6 +772,7 @@ add_constant :: (graph: *Graph, value: StringHash) -> s32
 {
     constant, id: = pool_add(*graph.constants);
     constant.* = string_value(value.str, graph.gcobject_repository);
+    mark_graph_modified(graph);
     return id;
 }
 
@@ -745,6 +793,7 @@ add_constant :: (pin: *Pin)
 remove_constant :: (graph: *Graph, index: s32)
 {
     pool_remove(*graph.constants, index);
+    mark_graph_modified(graph);
 }
 
 remove_constant :: (pin: *Pin)

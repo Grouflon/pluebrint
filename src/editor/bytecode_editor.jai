@@ -96,7 +96,7 @@ bytecode_editor_update :: (using editor: *BytecodeEditor)
 
         offset=, hovered: = write_code_line(editor, offset, node_info);
 
-        if hovered hovered_debug_info_index = debug_info_index;
+        if hovered && node_info.node_id >= 0 hovered_debug_info_index = debug_info_index;
     }
 
     hovered_node_id = -1;
@@ -113,13 +113,18 @@ write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeI
     data: *u8 = compiler.chunk.code.data + offset;
     code: ByteCode = xx data.*;
     hovered: = false;
+    flags: ImGui.SelectableFlags;
+    if node_info.node_id < 0
+    {
+        flags |= .Disabled;
+    }
 
     line_text: = tprint("0x%", FormatInt.{ value = offset, base = 16, minimum_digits = 4 });
     cursor_pos: = ImGui.GetCursorPos();
     style: = ImGui.GetStyle();
     ImGui.PushStyleColor(.HeaderHovered, ImGui.GetColorU32(.Header));
     ImGui.PushStyleColor(.HeaderActive, ImGui.GetColorU32(.Header));
-    ImGui.Selectable(temp_c_string(tprint("##%", line_text)), node_info.node_id == hovered_node_id);
+    ImGui.Selectable(temp_c_string(tprint("##%", line_text)), node_info.node_id >= 0 && node_info.node_id == hovered_node_id, flags);
     ImGui.PopStyleColor(2);
     hovered =  ImGui.IsItemHovered();
     ImGui.SetCursorPos(cursor_pos);
@@ -132,15 +137,18 @@ write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeI
 
     BYTE_COLOR :: ImGui.ImVec4.{1,1,1,0.6};
     VALUE_COLOR :: ImGui.ImVec4.{0.22,0.41,0.64,1};
+    VALUE_X_OFFSET :: 160;
 
     if code == 
     {
-        case .CONSTANT;
+        case .CONSTANT; #through;
+        case .SET_GLOBAL; #through;
+        case .GET_GLOBAL;
         {
             constant_index: = (data + 1).(*u16).*;
             ImGui.SameLine();
             ImGui.TextColored(BYTE_COLOR, "%", constant_index);
-            ImGui.SameLine();
+            ImGui.SetCursorPos(.{cursor_pos.x + VALUE_X_OFFSET, cursor_pos.y});
             ImGui.TextColored(VALUE_COLOR, "  %", graph_value_to_string(chunk.constants[constant_index]));
 
             return offset + 3, hovered;
@@ -151,7 +159,7 @@ write_code_line :: (using editor: *BytecodeEditor, offset: s32, node_info: NodeI
             type: = (data + 1).(*u8).*;
             ImGui.SameLine();
             ImGui.TextColored(BYTE_COLOR, "%", type);
-            ImGui.SameLine();
+            ImGui.SetCursorPos(.{cursor_pos.x + VALUE_X_OFFSET, cursor_pos.y});
             ImGui.TextColored(VALUE_COLOR, "  %", value_type_to_string(type.(ValueType)));
             return offset + 2, hovered;
         }

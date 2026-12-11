@@ -16,6 +16,8 @@ ByteCode :: enum u8
     CAST;
     JUMP;
     JUMP_IF_FALSE;
+    SET_GLOBAL;
+    GET_GLOBAL;
     PRINT;
 }
 
@@ -42,6 +44,7 @@ CompilationStatus :: enum
 
 Compiler :: struct
 {
+    gcobject_repository: *GCObjectRepository;
     chunk: *Chunk;
     node_stack: [..]*Node;
     had_error: bool;
@@ -78,6 +81,8 @@ start_compilation :: (compiler: *Compiler, starting_node: *Node)
     compiler.had_error = false;
     compiler.compilation_status = .RUNNING;
     chunk_reset(compiler.chunk);
+
+    compile_globals(compiler, starting_node.graph);
     compile_node(compiler, starting_node);
 
     if compiler.had_error
@@ -162,7 +167,7 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
             }
             case;
             {
-                constant_id: = add_constant(compiler.chunk, constant.*);
+                constant_id: = get_or_add_constant(compiler.chunk, constant.*);
                 emit_instruction(compiler, .CONSTANT, constant_id);
             }
         }
@@ -191,12 +196,21 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s
     return i;
 }
 
-emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, offset: s16 = 0xffff) -> s64
+emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, target: s64) -> s64
 {
     assert(code == .JUMP || code == .JUMP_IF_FALSE);
     if compiler.had_error return -1;
     i: =emit_u8(compiler, xx code);
-    emit_s16(compiler, offset);
+    emit_s16(compiler, xx (target - (i+3)));
+    return i;
+}
+
+emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
+{
+    assert(code == .JUMP || code == .JUMP_IF_FALSE);
+    if compiler.had_error return -1;
+    i: =emit_u8(compiler, xx code);
+    emit_s16(compiler, 0xffff);
     return i;
 }
 
@@ -241,24 +255,32 @@ chunk_top :: (compiler: *Compiler) -> s64
     return compiler.chunk.code.count;
 }
 
+get_or_add_constant :: (chunk: *Chunk, value: Value) -> u16
+{
+    for c, i: chunk.constants
+    {
+        if c == value
+        {
+            return xx i;
+        }
+    } 
+
+    array_add(*chunk.constants, value);
+    return xx (chunk.constants.count-1);
+}
+
 #scope_file
 
 get_or_add_debug_info :: (compiler: *Compiler) -> *NodeInfo
 {
-    node: = last(compiler.node_stack);
+    node_id: s32 = ifx compiler.node_stack.count > 0 then last(compiler.node_stack).id else -1;
     debug_info: = array_back(compiler.chunk.debug_info);
-    if debug_info == null || node.id != debug_info.node_id
+    if debug_info == null || node_id != debug_info.node_id
     {
-        array_add(*compiler.chunk.debug_info, .{ node_id = node.id });
+        array_add(*compiler.chunk.debug_info, .{ node_id = node_id });
         debug_info = array_back(compiler.chunk.debug_info);
     }
     return debug_info;
-}
-
-add_constant :: (chunk: *Chunk, value: Value) -> u16
-{
-    array_add(*chunk.constants, value);
-    return xx (chunk.constants.count-1);
 }
 
 compile_error :: (compiler: *Compiler, msg: string)
@@ -276,4 +298,17 @@ compiler_push_node :: (compiler: *Compiler, node: *Node)
 compiler_pop_node :: (compiler: *Compiler)
 {
     pop(*compiler.node_stack);
+}
+
+compile_globals :: (compiler: *Compiler, graph: *Graph)
+{
+    for index, key: graph.globals
+    {
+        key_constant: = get_or_add_constant(compiler.chunk, string_value(key.str, graph.gcobject_repository));
+        constant_value: = pool_get(*graph.constants, index);
+        assert(constant_value != null);
+        value_constant: = get_or_add_constant(compiler.chunk, constant_value.*);
+        emit_instruction(compiler, .CONSTANT, value_constant);
+        emit_instruction(compiler, .SET_GLOBAL, key_constant);
+    }
 }

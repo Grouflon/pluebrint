@@ -41,15 +41,6 @@ PinKind :: enum u8
     WILDCARD;
 }
 
-ValueType :: enum u8
-{
-    NONE;
-    BOOL;
-    INTEGER;
-    FLOAT;
-    STRING;
-}
-
 Pin :: struct
 {
     graph: *Graph;
@@ -58,6 +49,7 @@ Pin :: struct
     node: s32 = -1; @serialize
     next_pin: s32 = -1; @serialize
     target_pin: s32 = -1; @serialize
+    next_target_pin: s32 = -1; @serialize
     constant: s32 = -1; @serialize
 
     // data cache
@@ -67,32 +59,6 @@ Pin :: struct
     // draw cache
     position: Vector2;
     constant_field_imgui_width: float;
-}
-
-Value :: struct
-    @custom_serialize(serialize_value)
-{ 
-    type: ValueType;
-    union {
-        boolean: bool;
-        integer: s64;
-        _float: float64;
-        gcobject: *GCObject;
-    }
-}
-
-operator == :: (a: Value, b: Value) -> bool
-{
-    if a.type != b.type return false;
-
-    if #complete a.type ==
-    {
-        case .NONE; return true;
-        case .BOOL; return a.boolean == b.boolean;
-        case .INTEGER; return a.integer == b.integer;
-        case .FLOAT; return a._float == b._float;
-        case .STRING; return a.gcobject == b.gcobject;
-    }
 }
 
 PinDefinition :: struct
@@ -214,32 +180,69 @@ can_pins_connect :: (a: *Pin, b: *Pin) -> bool
     if b.definition.kind == .VALUE && a.definition.kind == .WILDCARD return true;
     if a.definition.kind != b.definition.kind return false;
     if a.definition.type != b.definition.type return false;
+    if can_have_multiple_targets(a) && can_have_multiple_targets(b) return false; // I don't think this will ever make sense, but it is impossible to represent with the current intrusive list model
 
     return true;
 }
 
+are_pins_connected :: (a: *Pin, b: *Pin) -> bool
+{
+    return a.target_pin == b.id || b.target_pin == a.id;
+}
+
+can_have_multiple_targets :: (pin: *Pin) -> bool
+{
+    if pin.definition.kind == .EXEC && pin.direction == .IN return true;
+    if pin.definition.kind == .VALUE && pin.direction == .OUT return true;
+    return false;
+}
+
 connect_pins :: (a: *Pin, b: *Pin) -> bool
 {
-    if a != null && b == null
-    {
-        clear_pin(a);
-        return true;
-    }
-
-    if b != null && a == null
-    {
-        clear_pin(b);
-        return true;
-    }
-
     if !can_pins_connect(a, b) return false;
-    if a.target_pin == b.id return true;
+    if are_pins_connected(a, b) return true;
 
-    clear_pin(a, .ALL);
-    clear_pin(b, .ALL);
+    if !can_have_multiple_targets(a) && !can_have_multiple_targets(b)
+    {
+        clear_pin(a, .ALL);
+        clear_pin(b, .ALL);
 
-    a.target_pin = b.id;
-    b.target_pin = a.id;
+        a.target_pin = b.id;
+        b.target_pin = a.id;
+        assert(a.next_target_pin < 0);
+        assert(b.next_target_pin < 0);
+    }
+    else
+    {
+        many_pin: = a;
+        one_pin: = b;
+        if can_have_multiple_targets(b)
+        {
+            many_pin = b;
+            one_pin = a;
+        }
+
+        clear_pin(one_pin, .ALL);
+        clear_pin(many_pin, .CONSTANT);
+
+        one_pin.target_pin = many_pin.id;
+
+        last_target_pin_id: = many_pin.target_pin;
+        last_target_pin: *Pin; 
+        while last_target_pin_id >= 0
+        {
+            last_target_pin = get_pin(a.graph, last_target_pin_id);
+            last_target_pin_id = last_target_pin.next_target_pin;
+        }
+        if last_target_pin == null
+        {
+            many_pin.target_pin = one_pin.id;
+        }
+        else
+        {
+            last_target_pin.next_target_pin = one_pin.id;
+        }
+    }
 
     mark_draw_cache_dirty(a);
     mark_draw_cache_dirty(b);
@@ -260,20 +263,53 @@ clear_pin :: (pin: *Pin, flags: ClearPinFlags = .CONNECTION)
     if flags & .CONNECTION && pin.target_pin >= 0
     {
         assert(pin.constant < 0);
-        target_pin: = pool_get(*pin.graph.pins, pin.target_pin);
 
-        target_pin.target_pin = -1;
-        if target_pin.definition.kind == .VALUE && target_pin.direction == .IN
+        if can_have_multiple_targets(pin)
         {
-            add_constant(target_pin);
+            target_pin_id: = pin.target_pin;
+            while target_pin_id >= 0
+            {
+                target_pin: = pool_get(*pin.graph.pins, target_pin_id);
+
+                target_pin.target_pin = -1;
+                if target_pin.definition.kind == .VALUE && target_pin.direction == .IN
+                {
+                    add_constant(target_pin);
+                }
+
+                target_pin_id = target_pin.next_target_pin;
+                target_pin.next_target_pin = -1;
+
+                mark_draw_cache_dirty(target_pin);
+            }
+            pin.target_pin = -1;
+        }
+        else
+        {
+            out_pin: = get_pin(pin.graph, pin.target_pin);
+            previous_pin: *Pin;
+            target_pin_id: = out_pin.target_pin;
+            while target_pin_id != pin.id
+            {
+                previous_pin = get_pin(pin.graph, target_pin_id);
+                target_pin_id = previous_pin.next_target_pin;
+            }
+            if previous_pin == null
+            {
+                out_pin.target_pin = pin.next_target_pin;
+            }
+            else
+            {
+                previous_pin.next_target_pin = pin.next_target_pin;
+            }
+            pin.target_pin = -1;
+            pin.next_target_pin = -1;
         }
 
-        pin.target_pin = -1;
         if !(flags & .CONSTANT) && pin.definition.kind == .VALUE && pin.direction == .IN
         {
             add_constant(pin);
         }
-        mark_draw_cache_dirty(target_pin);
     }
 
     if flags & .CONSTANT
@@ -442,79 +478,11 @@ wildcard_pin :: (name: string = "") -> PinDefinition
     return .{ kind = .WILDCARD, name = string_hash(name)};
 }
 
-float_value :: (value: float) -> Value
-{
-    return .{ type = .FLOAT, _float = value };
-}
-
-int_value :: (value: s32) -> Value
-{
-    return .{ type = .INTEGER, integer = value };
-}
-
-bool_value :: (value: bool) -> Value
-{
-    return .{ type = .BOOL, boolean = value };
-}
-
-string_value :: (value: string, repository: *GCObjectRepository) -> Value
-{
-    return .{ type = .STRING, gcobject = get_or_add_gcstring(repository, value) };
-}
-
-value_type_to_string :: (type: ValueType) -> string
-{
-    if #complete type ==
-    {
-        case .NONE; return "none";
-        case .BOOL; return "bool";
-        case .FLOAT; return "float";
-        case .INTEGER; return "int";
-        case .STRING; return "string";
-    }
-}
-
 node_name :: (node: *Node) -> string
 {
     assert(node != null);
     if node.definition == null return "";
     return node.definition.name.str;
-}
-
-graph_value_to_string :: (value: Value) -> string
-{
-    if value.type ==
-    {
-        case .BOOL; return tprint("%", value.boolean);
-        case .FLOAT; return tprint("%", FormatFloat.{ value = value._float, zero_removal = .ONE_ZERO_AFTER_DECIMAL });
-        case .INTEGER; return tprint("%", value.integer);
-        case .STRING; return tprint("%", to_string(value.gcobject.(*StringObject)));
-    }
-    return "";
-}
-
-string_to_graph_value :: (type: ValueType, str: string, gcobject_repository: *GCObjectRepository) -> bool, Value
-{
-    if type ==
-    {
-        case .FLOAT;
-        {
-            push_allocator(temporary_allocator);
-            success, values: = scan("%f", str);
-            if success return true, .{ type = .FLOAT, _float = values[0].value_pointer.(*float).* };
-        }
-        case .INTEGER;
-        {
-            push_allocator(temporary_allocator);
-            success, values: = scan("%d", str);
-            if success return true, .{ type = .INTEGER, integer = xx values[0].value_pointer.(*int).* };
-        }
-        case .STRING;
-        {
-            return true, string_value(str, gcobject_repository);
-        }
-    }
-    return false, .{ type = type };
 }
 
 mark_draw_cache_dirty :: (node: *Node)
@@ -616,6 +584,25 @@ copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) ->
             destination_pin.target_pin = ifx success then value else -1;
         }
 
+        // Resolve next target and fix holes in intrusive list
+        if destination_pin.next_target_pin >= 0
+        {
+            source_pin: = get_pin(source_graph, source_pin_id);
+            source_next_target_pin_id: = source_pin.next_target_pin;
+            destination_pin.next_target_pin = -1;
+            while source_next_target_pin_id >= 0
+            {
+                success, value: = table_find(*pin_lookup, source_next_target_pin_id);
+                if success
+                {
+                    destination_pin.next_target_pin = value;
+                    break;
+                }
+                source_next_target_pin: = get_pin(source_graph, source_next_target_pin_id);
+                source_next_target_pin_id = source_next_target_pin.next_target_pin;
+            }
+        }
+
         // insert constants on broken value connections
         if destination_pin.direction == .IN &&
             destination_pin.definition.kind == .VALUE &&
@@ -628,37 +615,6 @@ copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) ->
 
     mark_graph_modified(destination_graph);
     return new_nodes;
-}
-
-serialize_value :: (serializer: *Serializer, data: *void, info: *Type_Info, key: string) -> bool
-{
-    value: *Value = xx data;
-    if !serializer_begin_object(serializer, null, key) return false;
-    defer serializer_end_object(serializer);
-
-    if !serialize(serializer, *value.type, "type") return false;
-
-    result: bool;
-    if value.type ==
-    {
-        case .BOOL; result = serialize(serializer, *value.boolean, "value");
-        case .INTEGER; result = serialize(serializer, *value.integer, "value");
-        case .FLOAT; result = serialize(serializer, *value._float, "value");
-        case .STRING;
-        {
-            str: string;
-            if serializer.mode == .WRITE && value.gcobject != null
-            {
-                str = to_string(value.gcobject.(*StringObject));
-            }
-            result = serialize(serializer, *str, "value", *temporary_allocator);
-            if serializer.mode == .READ
-            {
-                value.gcobject = get_or_add_gcstring(context.gcobject_repository, str);
-            }
-        }
-    }
-    return result;
 }
 
 add_global :: (graph: *Graph, name: string, value: Value)

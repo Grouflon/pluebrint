@@ -1,7 +1,8 @@
+#load "compiler.jai";
 #load "definitions.jai";
 #load "gc.jai";
 #load "graph.jai";
-#load "compiler.jai";
+#load "value.jai";
 #load "vm.jai";
 #load "editor/bytecode_editor.jai";
 #load "editor/graph_editor.jai";
@@ -70,6 +71,7 @@ update :: (dt: float)
     save_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_S));
     save_as_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiMod_Shift | ImGui.Key.ImGuiKey_S));
     open_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_O));
+    reload_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_R));
 
     // Main menu
     if ImGui.BeginMainMenuBar()
@@ -90,7 +92,9 @@ update :: (dt: float)
             if ImGui.MenuItem("Save As", "Ctrl+Shift+S") {
                 save_as_requested = true;
             }
-            
+            if ImGui.MenuItem("Reload", "Ctrl+R") {
+                reload_requested = true;
+            }
 
             ImGui.Separator();
 
@@ -148,6 +152,18 @@ update :: (dt: float)
             if graph_load(*graph, path)
             {
                 on_graph_file_changed(path);
+                clear_compiler(*compiler);
+            }
+        }
+    }
+
+    if reload_requested
+    {
+        if file_exists(app_settings.edited_file)
+        {
+            if graph_load(*graph, app_settings.edited_file)
+            {
+                on_graph_file_changed(app_settings.edited_file);
                 clear_compiler(*compiler);
             }
         }
@@ -242,8 +258,9 @@ draw :: ()
 
 on_graph_file_changed :: (path: string)
 {
-    free(app_settings.edited_file);
+    previous_edited_file: = app_settings.edited_file;
     app_settings.edited_file = copy_string(path);
+    free(previous_edited_file);
     array_clear(*graph_editor.selection);
     mark_settings_dirty();
 }

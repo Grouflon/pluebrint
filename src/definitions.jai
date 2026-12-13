@@ -43,18 +43,18 @@ register_base_node_definitions :: ()
             bool_pin("condition"),
         ],
         .[
-            exec_pin("finished"),
-            exec_pin("body"),
+            exec_pin("do"),
+            exec_pin("then"),
         ],
         (compiler: *Compiler)
         {
             loop_begin: = chunk_top(compiler);
             evaluate_in_pin(compiler, 1);
             condition_jump: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
-            compile_out_pin(compiler, 1);
+            compile_out_pin(compiler, 0);
             emit_jump_instruction(compiler, .JUMP, loop_begin);
             patch_jump(compiler, condition_jump);
-            compile_out_pin(compiler, 0);
+            compile_out_pin(compiler, 1);
         },
         "Flow Control",
         .[]

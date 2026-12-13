@@ -10,6 +10,8 @@ an embeddable visual scripting language
 
 ## Names
 - Nodal
+- Nodle
+- Noodle
 
 
 # TODO
@@ -24,7 +26,7 @@ https://craftinginterpreters.com/jumping-back-and-forth.html
 - project file
 
 ## GRAPH
-- 1 to many pins
+- 1 to many pins (fix connection move in graph_editor)
 - several graphs per script ? (functions, events, macros ?)
 - Event/Statement/Expression split ?
 - Statement return values ? (push into a variable named after pin_id?)

@@ -89,8 +89,13 @@ graph_editor_update :: (using editor: *GraphEditor)
 
         if pin.direction == .OUT && pin.target_pin >= 0
         {
-            target_pin: = get_pin(graph, pin.target_pin);
-            draw_connection(*canvas, pin.position, target_pin.position, pin_type_to_color(pin.definition));
+            target_pin_id: = pin.target_pin;
+            while target_pin_id >= 0
+            {
+                target_pin: = get_pin(graph, target_pin_id);
+                draw_connection(*canvas, pin.position, target_pin.position, pin_type_to_color(pin.definition));
+                target_pin_id = target_pin.next_target_pin;
+            }
         }
     }
 
@@ -241,7 +246,10 @@ graph_editor_update :: (using editor: *GraphEditor)
             {
                 drag_mode = .PIN;
                 pin: = get_pin(graph, dragged_pin);
-                clear_pin(pin);
+                if pin.direction == .IN
+                {
+                    clear_pin(pin);
+                }
             }
             else if hovered_node >= 0
             {

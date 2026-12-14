@@ -1,6 +1,20 @@
 {
 	"constants": [
 		{
+			"id": 0,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
+			"id": 1,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
 			"id": 2,
 			"value": {
 				"type": "STRING",
@@ -22,6 +36,20 @@
 			}
 		},
 		{
+			"id": 5,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
+			"id": 6,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
 			"id": 9,
 			"value": {
 				"type": "INTEGER",
@@ -29,9 +57,24 @@
 			}
 		}
 	],
-	"globals": {
-		"index": 4
-	},
+	"globals": [
+		{
+			"constant_index": 0,
+			"name": "index"
+		},
+		{
+			"constant_index": 1,
+			"name": "NewVar_0"
+		},
+		{
+			"constant_index": 5,
+			"name": "NewVar_1"
+		},
+		{
+			"constant_index": 6,
+			"name": "NewVar_2"
+		}
+	],
 	"nodes": [
 		{
 			"id": 0,

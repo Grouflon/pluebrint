@@ -6,6 +6,7 @@
 #load "vm.jai";
 #load "editor/bytecode_editor.jai";
 #load "editor/graph_editor.jai";
+#load "editor/graph_explorer.jai";
 
 AppSettings :: struct
 {
@@ -20,6 +21,7 @@ chunk: Chunk;
 compiler: Compiler;
 vm: VM;
 
+graph_explorer: GraphExplorer;
 graph_editor: GraphEditor;
 bytecode_editor: BytecodeEditor;
 
@@ -38,6 +40,8 @@ init :: ()
     add_global(*graph, "index", int_value(0));
 
     compiler.chunk = *chunk;
+
+    graph_explorer.graph = *graph;
 
     graph_editor.graph = *graph;
     graph_editor.compiler = *compiler;
@@ -190,9 +194,11 @@ update :: (dt: float)
             ImGui.DockBuilderSetNodeSize(dockspace_id, dockspace_size);
 
             dock_main_id: = dockspace_id; // This variable will track the document node, however we are not using it here as we aren't docking anything into it.
-            dock_id_right: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Right, 0.30, null, *dock_main_id);
-            dock_id_bottom: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Down, 0.40, null, *dock_main_id);
+            dock_id_left: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Left, 0.12, null, *dock_main_id);
+            dock_id_right: = ImGui.DockBuilderSplitNode(dock_main_id, .ImGuiDir_Right, 0.25, null, *dock_main_id);
+            dock_id_bottom: = ImGui.DockBuilderSplitNode(dock_id_right, .ImGuiDir_Down, 0.40, null, *dock_id_right);
 
+            ImGui.DockBuilderDockWindow("explorer", dock_id_left);
             ImGui.DockBuilderDockWindow("bytecode", dock_id_right);
             ImGui.DockBuilderDockWindow("output", dock_id_bottom);
             ImGui.DockBuilderDockWindow("graph", dock_main_id);
@@ -210,6 +216,14 @@ update :: (dt: float)
     if ImGui.Begin("graph")
     {
         graph_editor_update(*graph_editor);
+    }
+    ImGui.End();
+
+    // Explorer
+    ImGui.SetNextWindowClass(*pluebrint_window_class);
+    if ImGui.Begin("explorer")
+    {
+        graph_explorer_update(*graph_explorer);
     }
     ImGui.End();
 

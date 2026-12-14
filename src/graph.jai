@@ -5,7 +5,7 @@ Graph :: struct
     nodes: SimplePool(Node); @serialize
     pins: SimplePool(Pin); @serialize
     constants: SimplePool(Value); @serialize
-    globals: Table(StringHash, s32); @serialize
+    globals: [..]Variable; @serialize
 
     dirty_nodes: Table(s32, u8);
     has_local_modifications: bool;
@@ -84,6 +84,12 @@ NodeDefinition :: struct
     name_width: float;
 }
 
+Variable :: struct
+{
+    name: StringHash; @serialize
+    constant_index: s32; @serialize
+}
+
 default_definition : NodeDefinition;
 node_definitions: [..]*NodeDefinition;
 node_definition_by_id: Table(u32, *NodeDefinition);
@@ -93,7 +99,7 @@ graph_shutdown :: (graph: *Graph)
     pool_reset(*graph.nodes);
     pool_reset(*graph.pins);
     table_reset_and_free(*graph.dirty_nodes);
-    table_reset_and_free(*graph.globals);
+    array_reset(*graph.globals);
 }
 
 graph_save :: (graph: *Graph, path: string) -> bool
@@ -619,19 +625,37 @@ copy_nodes :: (destination_graph: *Graph, source_graph: *Graph, nodes :[]s32) ->
 
 add_global :: (graph: *Graph, name: string, value: Value)
 {
+    defer mark_graph_modified(graph);
+
     hash: = string_hash(name);
 
-    found, value_constant_index: = table_find(*graph.globals, hash);
-    if found
+    for *variable: graph.globals
     {
-        pool_get(*graph.constants, value_constant_index).* = value;
+        if hash == variable.name
+        {
+            remove_constant(graph, variable.constant_index);
+            variable.constant_index = add_constant(graph, value);
+            return;
+        }
     }
-    else
+    array_add(*graph.globals, .{
+        name = hash,
+        constant_index = add_constant(graph, value),
+    });
+}
+
+does_global_exists :: (graph: *Graph, name: string) -> bool
+{
+    hash: = string_hash(name);
+
+    for *variable: graph.globals
     {
-        value_constant_index = add_constant(graph, value);
-        table_set(*graph.globals, string_hash(name), value_constant_index);
+        if hash == variable.name
+        {
+            return true;
+        }
     }
-    mark_graph_modified(graph);
+    return false;
 }
 
 #scope_file

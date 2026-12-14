@@ -302,10 +302,10 @@ compiler_pop_node :: (compiler: *Compiler)
 
 compile_globals :: (compiler: *Compiler, graph: *Graph)
 {
-    for index, key: graph.globals
+    for variable: graph.globals
     {
-        key_constant: = get_or_add_constant(compiler.chunk, string_value(key.str, graph.gcobject_repository));
-        constant_value: = pool_get(*graph.constants, index);
+        key_constant: = get_or_add_constant(compiler.chunk, string_value(variable.name.str, graph.gcobject_repository));
+        constant_value: = pool_get(*graph.constants, variable.constant_index);
         assert(constant_value != null);
         value_constant: = get_or_add_constant(compiler.chunk, constant_value.*);
         emit_instruction(compiler, .CONSTANT, value_constant);

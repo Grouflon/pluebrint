@@ -13,7 +13,6 @@ an embeddable visual scripting language
 - Nodle
 - Noodle
 
-
 # TODO
 https://craftinginterpreters.com/jumping-back-and-forth.html
 ## EDITOR
@@ -24,9 +23,10 @@ https://craftinginterpreters.com/jumping-back-and-forth.html
 - node filter
 - several tabs
 - project file
+- alt clicking on spline remove it
+- pin move move all connections at once
 
 ## GRAPH
-- 1 to many pins (fix connection move in graph_editor)
 - several graphs per script ? (functions, events, macros ?)
 - Event/Statement/Expression split ?
 - Statement return values ? (push into a variable named after pin_id?)

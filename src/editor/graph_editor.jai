@@ -14,6 +14,7 @@ GraphEditor :: struct
     dragged_pin: s32 = -1;
     previous_dragged_pin_target: s32 = -1;
     drag_mode: DragMode;
+    drag_pin_mode: DragPinMode;
 }
 
 DragMode :: enum
@@ -23,6 +24,13 @@ DragMode :: enum
     MOVING;
     PIN;
     DUMMY;
+}
+
+DragPinMode :: enum
+{
+    NONE;
+    MOVE;
+    COPY;
 }
 
 graph_editor_shutdown :: (using editor: *GraphEditor)
@@ -40,6 +48,7 @@ graph_editor_update :: (using editor: *GraphEditor)
     right_mouse_released: = ImGui.IsMouseReleased(.Right);
     alt_down: = ImGui.IsKeyDown(.Mod_Alt);
     ctrl_down: = ImGui.IsKeyDown(.Mod_Ctrl);
+    shift_down: = ImGui.IsKeyDown(.Mod_Shift);
     copy_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_C));
     cut_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_X));
     paste_requested: = ImGui.IsKeyChordPressed(xx(ImGui.Key.ImGuiMod_Ctrl | ImGui.Key.ImGuiKey_V));
@@ -224,6 +233,13 @@ graph_editor_update :: (using editor: *GraphEditor)
             {
                 dragged_pin = pin.target_pin;
                 previous_dragged_pin_target = pin.id;
+                drag_pin_mode = .MOVE;
+            }
+            else if shift_down && pin.target_pin >= 0
+            {
+                dragged_pin = pin.target_pin;
+                previous_dragged_pin_target = -1;
+                drag_pin_mode = .COPY;
             }
             else
             {
@@ -246,7 +262,14 @@ graph_editor_update :: (using editor: *GraphEditor)
             {
                 drag_mode = .PIN;
                 pin: = get_pin(graph, dragged_pin);
-                if pin.direction == .IN
+                if can_have_multiple_targets(pin)
+                {
+                    if drag_pin_mode == .MOVE
+                    {
+                        clear_pin(get_pin(graph, previous_dragged_pin_target));
+                    }
+                }
+                else
                 {
                     clear_pin(pin);
                 }
@@ -267,9 +290,10 @@ graph_editor_update :: (using editor: *GraphEditor)
         }
     }
 
-    if left_mouse_released
+    if !left_mouse_down
     {
         drag_mode = .NONE;
+        drag_pin_mode = .NONE;
         dragged_pin = -1;
     }
 

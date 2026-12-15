@@ -644,6 +644,13 @@ add_global :: (graph: *Graph, name: string, value: Value)
     });
 }
 
+remove_global :: (graph: *Graph, index: s64)
+{
+    if index < 0 || index >= graph.globals.count return;
+
+    array_ordered_remove_by_index(*graph.globals, index);
+}
+
 does_global_exists :: (graph: *Graph, name: string) -> bool
 {
     hash: = string_hash(name);

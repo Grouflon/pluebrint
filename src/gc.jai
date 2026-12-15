@@ -64,6 +64,7 @@ new_object :: (using repository: *GCObjectRepository, size: s64) -> *GCObject
 
 to_string :: (object: *StringObject) -> string
 {
+    if object == null return "";
     return .{ object.count, object.data.data };
 }
 

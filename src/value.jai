@@ -53,6 +53,11 @@ string_value :: (value: string, repository: *GCObjectRepository) -> Value
     return .{ type = .STRING, gcobject = get_or_add_gcstring(repository, value) };
 }
 
+default_value :: (type: ValueType) -> Value
+{
+    return .{ type = type };
+}
+
 value_type_to_string :: (type: ValueType) -> string
 {
     if #complete type ==

@@ -429,8 +429,45 @@ refresh_definitions_draw_cache :: ()
         for *pin: definition.in_pins { pin.name_width = imgui_text_width(pin.name.str); }
         for *pin: definition.out_pins { pin.name_width = imgui_text_width(pin.name.str); }
     }
-
 }
+
+imgui_input_value :: (label: string, value: *Value, gcobject_repository: *GCObjectRepository, width: float = -1) -> bool
+{
+    c_label: = temp_c_string(label);
+    assert(value != null);
+    if value.type == .BOOL
+    {
+        if ImGui.Checkbox(c_label, *value.boolean)
+        {
+            return true;
+        }
+    }
+    else
+    {
+        str: = graph_value_to_string(value.*);;
+        BUFFER_SIZE :: 256;
+        assert(str.count < BUFFER_SIZE-1);
+        buffer: [BUFFER_SIZE]u8;
+        memcpy(buffer.data, str.data, str.count);
+        buffer[str.count] = 0;
+
+        if width >= 0
+        {
+            ImGui.SetNextItemWidth(width);
+        }
+        if ImGui.InputText(c_label, buffer.data, BUFFER_SIZE, flags = .AutoSelectAll)
+        {
+            success, new_value: = string_to_graph_value(value.type, to_string(buffer), gcobject_repository);
+            if success
+            {
+                value.* = new_value;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 
 #scope_file
 
@@ -493,40 +530,14 @@ draw_node :: (using editor: *GraphEditor, node: *Node)
             if pin.constant >= 0
             {
                 constant: = get_constant(graph, pin.constant);
-                key: = temp_c_string(tprint("##pin%",pin.id));
+                key: = tprint("##pin%",pin.id);
                 ImGui.SetCursorScreenPos(canvas_to_screen(*canvas, text_position + .{pin.definition.name_width + PIN_CONSTANT_MARGIN, 0.2/* - 0.02 * canvas.zoom.x*/}));
-                graph_modified: = false;
+                width: = pin.constant_field_imgui_width * canvas.zoom.x;
+                graph_modified: = imgui_input_value(key, constant, graph.gcobject_repository, width);
 
-                if constant.type == .BOOL
+                if ImGui.IsItemActive()
                 {
-                    if ImGui.Checkbox(key, *constant.boolean)
-                    {
-                        graph_modified = true;
-                    }
-                }
-                else
-                {
-                    str: = graph_value_to_string(constant.*);;
-                    BUFFER_SIZE :: 256;
-                    assert(str.count < BUFFER_SIZE-1);
-                    buffer: [BUFFER_SIZE]u8;
-                    memcpy(buffer.data, str.data, str.count);
-                    buffer[str.count] = 0;
-
-                    ImGui.SetNextItemWidth(pin.constant_field_imgui_width * canvas.zoom.x);
-                    if ImGui.InputText(key, buffer.data, BUFFER_SIZE, flags = .AutoSelectAll)
-                    {
-                        graph_modified = true;
-                        success, value: = string_to_graph_value(constant.type, to_string(buffer), graph.gcobject_repository);
-                        if success
-                        {
-                            constant.* = value;
-                        }
-                    }
-                    if ImGui.IsItemActive()
-                    {
-                        mark_draw_cache_dirty(pin);
-                    }
+                    mark_draw_cache_dirty(pin);
                 }
 
                 if graph_modified

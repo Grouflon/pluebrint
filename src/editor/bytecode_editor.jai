@@ -73,36 +73,51 @@ bytecode_editor_update :: (using editor: *BytecodeEditor)
         }
     }
 
-    offset: s32 = 0;
-    debug_info_index: s32;
-    debug_info_offset: s32;
-    hovered_debug_info_index: s32 = -1;
-    while offset < chunk.code.count
+    hovered_node_id = -1;
+    if compiler_has_error(compiler)
     {
-        // Compute hovered node id
-        node_info: NodeInfo;
-        for i: debug_info_index..(compiler.chunk.debug_info.count-1)
+        for error: compiler.errors
         {
-            debug_info_index = xx i;
+            ImGui.TextColored(.{1,0,0,1}, error.text);
 
-            current_node_info: = compiler.chunk.debug_info[i];
-            if offset >= debug_info_offset && offset < debug_info_offset + current_node_info.length
+            if ImGui.IsItemHovered()
             {
-                node_info = current_node_info;
-                break;
+                hovered_node_id = error.node_id;
             }
-            debug_info_offset += current_node_info.length;
+        }
+    }
+    else
+    {
+        offset: s32 = 0;
+        debug_info_index: s32;
+        debug_info_offset: s32;
+        hovered_debug_info_index: s32 = -1;
+        while offset < chunk.code.count
+        {
+            // Compute hovered node id
+            node_info: NodeInfo;
+            for i: debug_info_index..(compiler.chunk.debug_info.count-1)
+            {
+                debug_info_index = xx i;
+
+                current_node_info: = compiler.chunk.debug_info[i];
+                if offset >= debug_info_offset && offset < debug_info_offset + current_node_info.length
+                {
+                    node_info = current_node_info;
+                    break;
+                }
+                debug_info_offset += current_node_info.length;
+            }
+
+            offset=, hovered: = write_code_line(editor, offset, node_info);
+
+            if hovered && node_info.node_id >= 0 hovered_debug_info_index = debug_info_index;
         }
 
-        offset=, hovered: = write_code_line(editor, offset, node_info);
-
-        if hovered && node_info.node_id >= 0 hovered_debug_info_index = debug_info_index;
-    }
-
-    hovered_node_id = -1;
-    if hovered_debug_info_index >= 0
-    {
-        hovered_node_id = compiler.chunk.debug_info[hovered_debug_info_index].node_id;
+        if hovered_debug_info_index >= 0
+        {
+            hovered_node_id = compiler.chunk.debug_info[hovered_debug_info_index].node_id;
+        }
     }
 }
 

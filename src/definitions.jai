@@ -3,113 +3,78 @@ start_definition: *NodeDefinition;
 register_base_node_definitions :: ()
 {
     start_definition = register_node_definition("Start",
-        .[
-        ],
-        .[
-            exec_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            compile_out_pin(compiler, 0);
+            exec_pin(d, .OUT);
         },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            compile_out_pin(c, 0);
+        }
     );
 
     register_node_definition("Branch",
-        .[
-            exec_pin(""),
-            bool_pin("condition"),
-        ],
-        .[
-            exec_pin("true"),
-            exec_pin("false"),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 1);
-            else_jump_address: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
-            compile_out_pin(compiler, 0);
-            end_jump_address: = emit_jump_instruction(compiler, .JUMP);
-            patch_jump(compiler, else_jump_address);
-            compile_out_pin(compiler, 1);
-            patch_jump(compiler, end_jump_address);
+            exec_pin(d, .IN);
+            bool_pin(d, .IN, "condition");
+
+            exec_pin(d, .OUT, "true");
+            exec_pin(d, .OUT, "false");
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 1);
+            else_jump_address: = emit_jump_instruction(c, .JUMP_IF_FALSE);
+            compile_out_pin(c, 0);
+            end_jump_address: = emit_jump_instruction(c, .JUMP);
+            patch_jump(c, else_jump_address);
+            compile_out_pin(c, 1);
+            patch_jump(c, end_jump_address);
         },
         "Flow Control",
         .[ "if", "else" ]
     );
 
     register_node_definition("While",
-        .[
-            exec_pin(""),
-            bool_pin("condition"),
-        ],
-        .[
-            exec_pin("do"),
-            exec_pin("then"),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            loop_begin: = chunk_top(compiler);
-            evaluate_in_pin(compiler, 1);
-            condition_jump: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
-            compile_out_pin(compiler, 0);
-            emit_jump_instruction(compiler, .JUMP, loop_begin);
-            patch_jump(compiler, condition_jump);
-            compile_out_pin(compiler, 1);
+            exec_pin(d, .IN, "");
+            bool_pin(d, .IN, "condition");
+
+            exec_pin(d, .OUT, "do");
+            exec_pin(d, .OUT, "then");
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            loop_begin: = chunk_top(c);
+            evaluate_in_pin(c, 1);
+            condition_jump: = emit_jump_instruction(c, .JUMP_IF_FALSE);
+            compile_out_pin(c, 0);
+            emit_jump_instruction(c, .JUMP, loop_begin);
+            patch_jump(c, condition_jump);
+            compile_out_pin(c, 1);
         },
         "Flow Control",
         .[]
     );
 
     register_node_definition("Print",
-        .[
-            exec_pin("in"),
-            wildcard_pin("value"),
-        ],
-        .[
-            exec_pin("out"),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .PRINT);
-            compile_out_pin(compiler, 0);
+            exec_pin(d, .IN, "in");
+            wildcard_pin(d, .IN, "value");
+
+            exec_pin(d, .OUT, "out");
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .PRINT);
+            compile_out_pin(c, 0);
         },
         "",
         .[ "log" ]
-    );
-
-    register_node_definition("Get Index",
-        .[
-        ],
-        .[
-            int_pin("out"),
-        ],
-        (compiler: *Compiler)
-        {
-            name_index: = get_or_add_constant(compiler.chunk, string_value("index", compiler.gcobject_repository));
-            emit_instruction(compiler, .GET_GLOBAL, name_index);
-        },
-        "",
-        .[ "" ]
-    );
-
-    register_node_definition("Set Index",
-        .[
-            exec_pin(""),
-            int_pin("value"),
-        ],
-        .[
-            exec_pin(""),
-        ],
-        (compiler: *Compiler)
-        {
-            name_index: = get_or_add_constant(compiler.chunk, string_value("index", compiler.gcobject_repository));
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .SET_GLOBAL, name_index);
-            compile_out_pin(compiler, 0);
-        },
-        "",
-        .[ "" ]
     );
 
     register_float_functions();
@@ -121,211 +86,211 @@ register_base_node_definitions :: ()
 register_float_functions :: ()
 {
     register_node_definition("Add",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .ADD);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+        
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .ADD);
         },
         "Math",
         .[ "+" ]
     );
 
     register_node_definition("Subtract",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .SUBTRACT);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .SUBTRACT);
         },
         "Math",
         .[ "-" ]
     );
 
     register_node_definition("Multiply",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .MULTIPLY);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .MULTIPLY);
         },
         "Math",
         .[ "*" ]
     );
 
     register_node_definition("Divide",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .DIVIDE);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .DIVIDE);
         },
         "Math",
         .[ "/" ]
     );
 
     register_node_definition("Negate",
-        .[
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .NEGATE);
+            float_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_instruction(c, .NEGATE);
         },
         "Math",
         .[ "-" ]
     );
 
     register_node_definition("Is Equal",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .EQUAL);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .EQUAL);
         },
         "Math",
         .[ "==", "=" ]
     );
 
     register_node_definition("Is Less",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .LESS);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .LESS);
         },
         "Math",
         .[ "<" ]
     );
 
     register_node_definition("Is Less or Equal",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .GREATER);
-            emit_instruction(compiler, .NOT);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .GREATER);
+            emit_instruction(c, .NOT);
         },
         "Math",
         .[ "<=" ]
     );
 
     register_node_definition("Is Greater",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .GREATER);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .GREATER);
         },
         "Math",
         .[ ">" ]
     );
 
     register_node_definition("Is Greater or Equal",
-        .[
-            float_pin(),
-            float_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .LESS);
-            emit_instruction(compiler, .NOT);
+            float_pin(d, .IN);
+            float_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .LESS);
+            emit_instruction(c, .NOT);
         },
         "Math",
         .[ ">=" ]
     );
 
     register_node_definition("To float",
-        .[
-            int_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .CAST, ValueType.FLOAT.(u8));
+            int_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_instruction(c, .CAST, ValueType.FLOAT.(u8));
         },
         "Cast",
         .[ "cast" ]
     );
 
     register_node_definition("Float Literal",
-        .[
-            float_pin(),
-        ],
-        .[
-            float_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
+            float_pin(d, .IN);
+
+            float_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
         },
         "Variable",
         .[ "Float Value" ]
@@ -335,211 +300,211 @@ register_float_functions :: ()
 register_int_functions :: ()
 {
     register_node_definition("Add",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .ADD);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .ADD);
         },
         "Math",
         .[ "+" ]
     );
 
     register_node_definition("Subtract",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .SUBTRACT);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .SUBTRACT);
         },
         "Math",
         .[ "-" ]
     );
 
     register_node_definition("Multiply",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .MULTIPLY);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .MULTIPLY);
         },
         "Math",
         .[ "*" ]
     );
 
     register_node_definition("Divide",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .DIVIDE);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .DIVIDE);
         },
         "Math",
         .[ "/" ]
     );
 
     register_node_definition("Negate",
-        .[
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .NEGATE);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_instruction(c, .NEGATE);
         },
         "Math",
         .[ "-" ]
     );
 
     register_node_definition("Is Equal",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .EQUAL);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .EQUAL);
         },
         "Math",
         .[ "==", "=" ]
     );
 
     register_node_definition("Is Less",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .LESS);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .LESS);
         },
         "Math",
         .[ "<" ]
     );
 
     register_node_definition("Is Less or Equal",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .GREATER);
-            emit_instruction(compiler, .NOT);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .GREATER);
+            emit_instruction(c, .NOT);
         },
         "Math",
         .[ "<=" ]
     );
 
     register_node_definition("Is Greater",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .GREATER);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .GREATER);
         },
         "Math",
         .[ ">" ]
     );
 
     register_node_definition("Is Greater or Equal",
-        .[
-            int_pin(),
-            int_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .LESS);
-            emit_instruction(compiler, .NOT);
+            int_pin(d, .IN);
+            int_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .LESS);
+            emit_instruction(c, .NOT);
         },
         "Math",
         .[ ">=" ]
     );
 
     register_node_definition("To int",
-        .[
-            float_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .CAST, ValueType.INTEGER.(u8));
+            float_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_instruction(c, .CAST, ValueType.INTEGER.(u8));
         },
         "Cast",
         .[ "cast" ]
     );
 
     register_node_definition("Int Literal",
-        .[
-            int_pin(),
-        ],
-        .[
-            int_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
+            int_pin(d, .IN);
+
+            int_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
         },
         "Variable",
         .[ "Int Value" ]
@@ -549,74 +514,74 @@ register_int_functions :: ()
 register_bool_functions :: ()
 {
     register_node_definition("Not",
-        .[
-            bool_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_instruction(compiler, .NOT);
+            bool_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_instruction(c, .NOT);
         },
         "Math",
         .[ "!" ]
     );
 
     register_node_definition("And",
-        .[
-            bool_pin(),
-            bool_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            first_operand_jump: = emit_jump_instruction(compiler, .JUMP_IF_FALSE);
-            evaluate_in_pin(compiler, 1);
-            second_operand_jump: = emit_jump_instruction(compiler, .JUMP);
-            patch_jump(compiler, first_operand_jump);
-            exit_false: = emit_instruction(compiler, .FALSE);
-            patch_jump(compiler, second_operand_jump);
+            bool_pin(d, .IN);
+            bool_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            first_operand_jump: = emit_jump_instruction(c, .JUMP_IF_FALSE);
+            evaluate_in_pin(c, 1);
+            second_operand_jump: = emit_jump_instruction(c, .JUMP);
+            patch_jump(c, first_operand_jump);
+            exit_false: = emit_instruction(c, .FALSE);
+            patch_jump(c, second_operand_jump);
         },
         "Math",
         .[ "&&" ]
     );
 
     register_node_definition("Or",
-        .[
-            bool_pin(),
-            bool_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            emit_jump_instruction(compiler, .JUMP_IF_FALSE, 4);
-            emit_instruction(compiler, .TRUE);
-            second_operand_jump: = emit_jump_instruction(compiler, .JUMP);
-            evaluate_in_pin(compiler, 1);
-            patch_jump(compiler, second_operand_jump);
+            bool_pin(d, .IN);
+            bool_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            emit_jump_instruction(c, .JUMP_IF_FALSE, 4);
+            emit_instruction(c, .TRUE);
+            second_operand_jump: = emit_jump_instruction(c, .JUMP);
+            evaluate_in_pin(c, 1);
+            patch_jump(c, second_operand_jump);
         },
         "Math",
         .[ "||" ]
     );
 
     register_node_definition("Bool Literal",
-        .[
-            bool_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
+            bool_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
         },
         "Variable",
         .[ "Bool Value" ]
@@ -626,53 +591,125 @@ register_bool_functions :: ()
 register_string_functions :: ()
 {
     register_node_definition("Concatenate",
-        .[
-            string_pin(),
-            string_pin(),
-        ],
-        .[
-            string_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .ADD);
+            string_pin(d, .IN);
+            string_pin(d, .IN);
+
+            string_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .ADD);
         },
         "String",
         .[ "Add", "+" ]
     );
 
     register_node_definition("Is Equal",
-        .[
-            string_pin(),
-            string_pin(),
-        ],
-        .[
-            bool_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
-            evaluate_in_pin(compiler, 1);
-            emit_instruction(compiler, .EQUAL);
+            string_pin(d, .IN);
+            string_pin(d, .IN);
+
+            bool_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            emit_instruction(c, .EQUAL);
         },
         "String",
         .[ "==", "=" ]
     );
 
     register_node_definition("String Literal",
-        .[
-            string_pin(),
-        ],
-        .[
-            string_pin(),
-        ],
-        (compiler: *Compiler)
+        (d: *NodeDefinition)
         {
-            evaluate_in_pin(compiler, 0);
+            string_pin(d, .IN);
+
+            string_pin(d, .OUT);
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            evaluate_in_pin(c, 0);
         },
         "Variable",
         .[ "String Value" ]
     );
+}
+
+SetGlobalDefinition :: struct
+{
+    #as using base: NodeDefinition;
+    type = type_info(SetGlobalDefinition);
+
+    variable_name: StringHash;
+    variable_default_value: Value;
+
+    add_pins = (d: *NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        exec_pin(d, .IN);
+        value_pin(d, .IN, "value", definition.variable_default_value);
+
+        exec_pin(d, .OUT);
+    }
+
+    compile = (c: *Compiler, d:*NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
+        evaluate_in_pin(c, 1);
+        emit_instruction(c, .SET_GLOBAL, name_index);
+        compile_out_pin(c, 0);
+    }
+}
+
+GetGlobalDefinition :: struct
+{
+    #as using base: NodeDefinition;
+    type = type_info(SetGlobalDefinition);
+
+    variable_name: StringHash;
+    variable_default_value: Value;
+
+    add_pins = (d: *NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        value_pin(d, .OUT, "", definition.variable_default_value);
+    }
+
+    compile = (c: *Compiler, d:*NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
+        emit_instruction(c, .GET_GLOBAL, name_index);
+    }
+}
+
+register_global_definitions :: (graph: *Graph)
+{
+    for variable: graph.globals
+    {
+        constant: = get_constant(graph, variable.constant_index);
+        assert(constant != null);
+
+        set: = New(SetGlobalDefinition);
+        set.variable_name = variable.name;
+        set.variable_default_value = constant.*;
+        register_node_definition(tprint("Set %", variable.name.str), set);
+
+        get: = New(GetGlobalDefinition);
+        get.variable_name = variable.name;
+        get.variable_default_value = constant.*;
+        register_node_definition(tprint("Get %", variable.name.str), get);
+    }
 }

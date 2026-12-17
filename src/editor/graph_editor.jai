@@ -163,10 +163,29 @@ graph_editor_update :: (using editor: *GraphEditor)
         draw_node_outline(*canvas, node, .{255,196,57,255});
     }
 
-    bytecode_node: = get_node(graph, bytecode_editor.hovered_node_id);
-    if bytecode_node != null
+    if compiler_has_error(compiler)
     {
-        draw_node_outline(*canvas, bytecode_node, .{255,255,255,200});
+        for error: compiler.errors
+        {
+            alpha: u8 = 200;
+            if bytecode_editor.hovered_node_id >= 0
+            {
+                if bytecode_editor.hovered_node_id != error.node_id
+                {
+                    alpha = 100;
+                }
+            }
+            error_node: = get_node(graph, error.node_id);
+            draw_node_outline(*canvas, error_node, .{255,0,0,alpha});
+        }
+    }
+    else
+    {
+        bytecode_node: = get_node(graph, bytecode_editor.hovered_node_id);
+        if bytecode_node != null
+        {
+            draw_node_outline(*canvas, bytecode_node, .{255,255,255,200});
+        }
     }
 
     if drag_mode == .SELECTING
@@ -403,21 +422,24 @@ graph_editor_update :: (using editor: *GraphEditor)
         }
     }
 
-    // if ImGui.Begin("debug")
-    // {
-    //     ImGui.Value("s", selection);
-    // }
-    // ImGui.End();
+    if ImGui.Begin("debug")
+    {
+        ImGui.Value("hovered_node", hovered_node);
+        ImGui.Value("hovered_pin", hovered_pin);
+    }
+    ImGui.End();
 }
 
 remove_selection :: (using editor: *GraphEditor)
 {
+    if selection.count == 0 return;
+
     for id: selection
     {
         remove_node(graph, id);
-        clear_compiler(compiler);
     }
     array_clear(*selection);
+    clear_compiler(compiler);
 }
 
 refresh_definitions_draw_cache :: ()

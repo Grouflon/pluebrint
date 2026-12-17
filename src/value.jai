@@ -33,12 +33,12 @@ operator == :: (a: Value, b: Value) -> bool
     }
 }
 
-float_value :: (value: float) -> Value
+float_value :: (value: float64) -> Value
 {
     return .{ type = .FLOAT, _float = value };
 }
 
-int_value :: (value: s32) -> Value
+int_value :: (value: s64) -> Value
 {
     return .{ type = .INTEGER, integer = value };
 }

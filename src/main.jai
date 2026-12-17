@@ -2,6 +2,7 @@
 #load "definitions.jai";
 #load "gc.jai";
 #load "graph.jai";
+#load "node_definition.jai";
 #load "value.jai";
 #load "vm.jai";
 #load "editor/bytecode_editor.jai";
@@ -32,12 +33,15 @@ init :: ()
     compiler.gcobject_repository = *gcobject_repository;
     vm.gcobject_repository = *gcobject_repository;
 
+    graph_load(*graph, app_settings.edited_file, false);
+
     register_base_node_definitions();
+    register_global_definitions(*graph);
     refresh_definitions_draw_cache();
-
-    graph_load(*graph, app_settings.edited_file);
-
-    add_global(*graph, "index", int_value(0));
+    for node: graph.nodes
+    {
+        refresh_data_cache(node);
+    }
 
     compiler.chunk = *chunk;
 

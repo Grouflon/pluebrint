@@ -42,20 +42,35 @@ CompilationStatus :: enum
     SUCCESS;
 }
 
+CompileError :: struct
+{
+    node_id: s32;
+    text: string;
+}
+
 Compiler :: struct
 {
     gcobject_repository: *GCObjectRepository;
     chunk: *Chunk;
     node_stack: [..]*Node;
-    had_error: bool;
+    errors: [..]CompileError;
     compilation_status: CompilationStatus;
 }
-
-CompileFunction :: #type (compiler: *Compiler);
 
 compiler_shutdown :: (compiler: *Compiler)
 {
     array_reset(*compiler.node_stack);
+    compiler_reset_errors(compiler);
+    array_reset(*compiler.errors);
+}
+
+compiler_reset_errors :: (compiler: *Compiler)
+{
+    for error: compiler.errors
+    {
+        free(error.text);
+    }
+    compiler.errors.count = 0;
 }
 
 chunk_reset :: (chunk: *Chunk)
@@ -78,16 +93,17 @@ start_compilation :: (compiler: *Compiler, starting_node: *Node)
     assert(compiler.chunk != null);
     assert(starting_node != null);
 
-    compiler.had_error = false;
+    compiler_reset_errors(compiler);
     compiler.compilation_status = .RUNNING;
     chunk_reset(compiler.chunk);
 
     compile_globals(compiler, starting_node.graph);
     compile_node(compiler, starting_node);
 
-    if compiler.had_error
+    if compiler_has_error(compiler)
     {
         compiler.compilation_status = .FAILED;
+        chunk_reset(compiler.chunk);
     }
     else
     {
@@ -98,15 +114,21 @@ start_compilation :: (compiler: *Compiler, starting_node: *Node)
 compile_node :: (compiler: *Compiler, node: *Node)
 {
     assert(compiler != null);
-    if compiler.had_error return;
+    if compiler_has_error(compiler) return;
     if node == null return;
 
     compiler_push_node(compiler, node);
     defer compiler_pop_node(compiler);
 
-    if node.definition.compile_function != null
+    if node.definition.id != node.definition_id
     {
-        node.definition.compile_function(compiler);
+        compile_error(compiler, "Node with unknown definition.");
+        return;
+    }
+
+    if node.definition.compile != null
+    {
+        node.definition.compile(compiler, node.definition);
     }
 }
 
@@ -118,14 +140,14 @@ clear_compiler :: (compiler: *Compiler)
 
 compile_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 {
-    if compiler.had_error return;
+    if compiler_has_error(compiler) return;
 
     node: = last(compiler.node_stack);
     pin: = get_pin(node, .OUT, pin_index);
 
     if pin.definition.kind != .EXEC
     {
-        compile_error(compiler, "Cannot follow execution through a non Execution pin");
+        compile_error(compiler, "Execution through a non Execution pin.");
         return;
     }
 
@@ -138,19 +160,28 @@ compile_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 
 evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
 {
-    if compiler.had_error return;
+    if compiler_has_error(compiler) return;
     node: = last(compiler.node_stack);
 
     pin: = get_pin(node, .IN, pin_index);
     if pin.definition.kind == .EXEC 
     {
-        compile_error(compiler, "Cannot evaluate an Execution pin.");
+        compile_error(compiler, "Evaluation of an Execution pin.");
         return;
     }
 
     target_pin: = get_pin(node.graph, pin.target_pin);
+
     if target_pin != null
     {
+        if target_pin.definition.kind == .VALUE
+        && pin.definition.kind == .VALUE
+        && target_pin.definition.type != pin.definition.type
+        {
+            compile_error(compiler, tprint("Connection with mismatching types (% - %)", pin.definition.type, target_pin.definition.type));
+            return;
+        }
+
         compile_node(compiler, get_node(node.graph, target_pin.node));
         return;
     }
@@ -172,17 +203,21 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
             }
         }
     }
+    else
+    {
+        compile_error(compiler, "No connection nor constant to evaluate.");
+    }
 }
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
 {
-    if compiler.had_error return -1;
+    if compiler_has_error(compiler) return -1;
     return emit_u8(compiler, xx code);
 }
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8) -> s64
 {
-    if compiler.had_error return -1;
+    if compiler_has_error(compiler) return -1;
     i: = emit_u8(compiler, xx code);
     emit_u8(compiler, byte);
     return i;
@@ -190,7 +225,7 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8) -> s64
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s64
 {
-    if compiler.had_error return -1;
+    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_u16(compiler, short);
     return i;
@@ -199,7 +234,7 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s
 emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, target: s64) -> s64
 {
     assert(code == .JUMP || code == .JUMP_IF_FALSE);
-    if compiler.had_error return -1;
+    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_s16(compiler, xx (target - (i+3)));
     return i;
@@ -208,7 +243,7 @@ emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, target: s64
 emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
 {
     assert(code == .JUMP || code == .JUMP_IF_FALSE);
-    if compiler.had_error return -1;
+    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_s16(compiler, 0xffff);
     return i;
@@ -269,6 +304,11 @@ get_or_add_constant :: (chunk: *Chunk, value: Value) -> u16
     return xx (chunk.constants.count-1);
 }
 
+compiler_has_error :: (compiler: *Compiler) -> bool
+{
+    return compiler.errors.count > 0;
+}
+
 #scope_file
 
 get_or_add_debug_info :: (compiler: *Compiler) -> *NodeInfo
@@ -285,8 +325,8 @@ get_or_add_debug_info :: (compiler: *Compiler) -> *NodeInfo
 
 compile_error :: (compiler: *Compiler, msg: string)
 {
-    log_error(msg);
-    compiler.had_error = true;
+    node: = last(compiler.node_stack);
+    array_add(*compiler.errors, .{ text = copy_string(msg), node_id = node.id });
     return;
 }
 

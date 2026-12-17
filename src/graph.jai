@@ -34,13 +34,6 @@ PinDirection :: enum u8
     OUT;
 }
 
-PinKind :: enum u8
-{
-    EXEC;
-    VALUE;
-    WILDCARD;
-}
-
 Pin :: struct
 {
     graph: *Graph;
@@ -53,6 +46,7 @@ Pin :: struct
     constant: s32 = -1; @serialize
 
     // data cache
+    previous_target_pin: s32 = -1;
     definition: PinDefinition; @serialize // this is part of the cache, but we could use this after serialization to solve incoherent state later
     direction: PinDirection;
 
@@ -61,38 +55,11 @@ Pin :: struct
     constant_field_imgui_width: float;
 }
 
-PinDefinition :: struct
-{
-    kind: PinKind; @serialize
-    type: ValueType; @serialize
-    name: StringHash; @serialize
-
-    default_value: Value;
-    default_string_value: StringHash;
-    name_width: float;
-}
-
-NodeDefinition :: struct
-{
-    id: u32;
-    name: StringHash;
-    in_pins: [..]PinDefinition;
-    out_pins: [..]PinDefinition;
-    compile_function: CompileFunction;
-    
-    // draw cache
-    name_width: float;
-}
-
 Variable :: struct
 {
     name: StringHash; @serialize
     constant_index: s32; @serialize
 }
-
-default_definition : NodeDefinition;
-node_definitions: [..]*NodeDefinition;
-node_definition_by_id: Table(u32, *NodeDefinition);
 
 graph_shutdown :: (graph: *Graph)
 {
@@ -114,20 +81,20 @@ graph_save :: (graph: *Graph, path: string) -> bool
     return true;
 }
 
-graph_load :: (graph: *Graph, path: string) -> bool
+graph_load :: (graph: *Graph, path: string, _refresh_data_cache: bool = true) -> bool
 {
     serializer: JsonSerializer;
     if !json_serializer_open_json_file(*serializer, path) return false;
 
     serializer_begin(*serializer, .READ);
-    if !graph_serialize(*serializer, graph) return false;
+    if !graph_serialize(*serializer, graph, _refresh_data_cache) return false;
     serializer_end(*serializer);
 
     return true;
 }
 
 #add_context gcobject_repository: *GCObjectRepository;
-graph_serialize :: (serializer: *Serializer, graph: *Graph) -> bool
+graph_serialize :: (serializer: *Serializer, graph: *Graph, _refresh_data_cache: bool = true) -> bool
 {
     ctx: #Context = context;
     ctx.gcobject_repository = graph.gcobject_repository;
@@ -139,14 +106,20 @@ graph_serialize :: (serializer: *Serializer, graph: *Graph) -> bool
             for node: graph.nodes
             {
                 node.graph = graph;
-                refresh_data_cache(node);
+                if _refresh_data_cache
+                {
+                    refresh_data_cache(node);
+                }
                 mark_draw_cache_dirty(node);
             }
 
             for pin: graph.pins
             {
-                assert(pin.graph != null, "orphan pins in the graph");
-                assert(pin.node >= 0, "orphan pins in the graph");
+                if pin.next_target_pin >= 0
+                {
+                    next_pin: = get_pin(graph, pin.next_target_pin);
+                    next_pin.previous_target_pin = pin.id;
+                }
             }
         }
         graph.has_local_modifications = false;
@@ -247,6 +220,7 @@ connect_pins :: (a: *Pin, b: *Pin) -> bool
         else
         {
             last_target_pin.next_target_pin = one_pin.id;
+            one_pin.previous_target_pin = last_target_pin.id;
         }
     }
 
@@ -270,48 +244,45 @@ clear_pin :: (pin: *Pin, flags: ClearPinFlags = .CONNECTION)
     {
         assert(pin.constant < 0);
 
-        if can_have_multiple_targets(pin)
+        // Target pins
+        target_pin_id: = pin.target_pin;
+        while target_pin_id >= 0
         {
-            target_pin_id: = pin.target_pin;
-            while target_pin_id >= 0
-            {
-                target_pin: = pool_get(*pin.graph.pins, target_pin_id);
+            target_pin: = pool_get(*pin.graph.pins, target_pin_id);
 
-                target_pin.target_pin = -1;
-                if target_pin.definition.kind == .VALUE && target_pin.direction == .IN
-                {
-                    add_constant(target_pin);
-                }
+            if target_pin.target_pin == pin.id
+            {
+                target_pin.target_pin = pin.next_target_pin;
+            }
 
-                target_pin_id = target_pin.next_target_pin;
-                target_pin.next_target_pin = -1;
+            if target_pin.definition.kind == .VALUE && target_pin.direction == .IN
+            {
+                add_constant(target_pin);
+            }
 
-                mark_draw_cache_dirty(target_pin);
-            }
-            pin.target_pin = -1;
-        }
-        else
-        {
-            out_pin: = get_pin(pin.graph, pin.target_pin);
-            previous_pin: *Pin;
-            target_pin_id: = out_pin.target_pin;
-            while target_pin_id != pin.id
-            {
-                previous_pin = get_pin(pin.graph, target_pin_id);
-                target_pin_id = previous_pin.next_target_pin;
-            }
-            if previous_pin == null
-            {
-                out_pin.target_pin = pin.next_target_pin;
-            }
-            else
-            {
-                previous_pin.next_target_pin = pin.next_target_pin;
-            }
-            pin.target_pin = -1;
-            pin.next_target_pin = -1;
+            target_pin_id = target_pin.next_target_pin;
+            target_pin.next_target_pin = -1;
+            target_pin.previous_target_pin = -1;
+
+            mark_draw_cache_dirty(target_pin);
         }
 
+        // Patch siblings list
+        previous_target_pin: = get_pin(pin.graph, pin.previous_target_pin);
+        next_target_pin: = get_pin(pin.graph, pin.next_target_pin);
+
+        if previous_target_pin != null
+        {
+            previous_target_pin.next_target_pin = pin.next_target_pin;
+        }
+        if next_target_pin != null
+        {
+            next_target_pin.previous_target_pin = pin.previous_target_pin;
+        }
+
+        pin.target_pin = -1;
+        pin.previous_target_pin = -1;
+        pin.next_target_pin = -1;
         if !(flags & .CONSTANT) && pin.definition.kind == .VALUE && pin.direction == .IN
         {
             add_constant(pin);
@@ -363,66 +334,6 @@ remove_node :: (graph: *Graph, node_id: s32)
     remove_node(pool_get(*graph.nodes, node_id));
 }
 
-register_node_definition :: (name: string, in_pins: []PinDefinition, out_pins: []PinDefinition, compile_function: CompileFunction, category: string = "", aliases: []string = .[]) -> *NodeDefinition
-{
-    definition: = New(NodeDefinition);
-    definition.name = string_hash(name);
-    definition.compile_function = compile_function;
-
-    for pin: in_pins { array_add(*definition.in_pins, pin); }
-    for pin: out_pins { array_add(*definition.out_pins, pin); }
-
-    // Compute id (hash of name + all pin types)
-    // hashed memory layout:
-    // name_hash(32) | in_pins: [pin_kind(8)|pin_type(8)] | spacing(8) | out_pins: [pin_kind(8)|pin_type(8)]
-    buffer_size: = 4 + 1 + (in_pins.count + out_pins.count) * 2;
-    buffer: *u8 = talloc(buffer_size);
-    memcpy(buffer, *definition.name.hash, 4);
-    for pin, i: definition.in_pins {
-        buffer[4 + (i*2)] = xx pin.kind;
-        buffer[4 + (i*2)+1] = xx pin.type;
-    }
-    buffer[4 + in_pins.count*2] = 255;
-    for pin, i: definition.out_pins {
-        buffer[4 + 1 + ((in_pins.count+i)*2)] = xx pin.kind;
-        buffer[4 + 1 + ((in_pins.count+i)*2)+1] = xx pin.type;
-    }
-    definition.id = sdbm_hash(buffer, buffer_size);
-
-    array_add(*node_definitions, definition);
-    table_add(*node_definition_by_id, definition.id, definition);
-    return definition;
-}
-
-get_node_definition :: (id: u32) -> *NodeDefinition
-{
-    found, definition: = table_find(*node_definition_by_id, id);
-    if !found definition = *default_definition;
-    return definition;
-}
-
-definition_signature :: (definition: *NodeDefinition) -> string
-{
-    push_allocator(temporary_allocator);
-    builder: String_Builder;
-
-    append(*builder, definition.name.str);
-    if definition.in_pins.count > 0
-    {
-        append(*builder, " (");
-        i: = 0;
-        for pin_definition: definition.in_pins
-        {
-            if pin_definition.kind != .VALUE continue;
-            if i != 0 append(*builder, ",");
-            append(*builder, value_type_to_string(pin_definition.type));
-            i += 1;
-        }
-        append(*builder, ")");
-    }
-    return builder_to_string(*builder);
-}
-
 get_node :: (graph: *Graph, id: s32) -> *Node
 {
     return pool_get(*graph.nodes, id);
@@ -452,36 +363,6 @@ get_pin :: (node: *Node, direction: PinDirection, index: u32) -> *Pin
 get_constant :: (graph: *Graph, id: s32) -> *Value
 {
     return pool_get(*graph.constants, id);
-}
-
-exec_pin :: (name: string = "") -> PinDefinition
-{
-    return .{ kind = .EXEC, name = string_hash(name)};
-}
-
-float_pin :: (name: string = "", default_value: float = 0.0) -> PinDefinition
-{
-    return .{ kind = .VALUE, type = .FLOAT, name = string_hash(name), default_value = float_value(default_value)};
-}
-
-int_pin :: (name: string = "", default_value: s32 = 0) -> PinDefinition
-{
-    return .{ kind = .VALUE, type = .INTEGER, name = string_hash(name), default_value = int_value(default_value)};
-}
-
-bool_pin :: (name: string = "", default_value: bool = false) -> PinDefinition
-{
-    return .{ kind = .VALUE, type = .BOOL, name = string_hash(name), default_value = bool_value(default_value)};
-}
-
-string_pin :: (name: string = "", default_value: string = "") -> PinDefinition
-{
-    return .{ kind = .VALUE, type = .STRING, name = string_hash(name), default_string_value = string_hash(default_value)};
-}
-
-wildcard_pin :: (name: string = "") -> PinDefinition
-{
-    return .{ kind = .WILDCARD, name = string_hash(name)};
 }
 
 node_name :: (node: *Node) -> string
@@ -665,7 +546,6 @@ does_global_exists :: (graph: *Graph, name: string) -> bool
     return false;
 }
 
-#scope_file
 refresh_data_cache :: (node: *Node)
 {
     node.definition = get_node_definition(node.definition_id);
@@ -686,6 +566,8 @@ refresh_data_cache :: (node: *Node)
     traverse_pins(node, node.first_in_pin, .IN);
     traverse_pins(node, node.first_out_pin, .OUT);
 }
+
+#scope_file
 
 add_pin :: (node: *Node, definition: PinDefinition, direction: PinDirection) -> *Pin
 {

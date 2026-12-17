@@ -114,7 +114,6 @@ start_compilation :: (compiler: *Compiler, starting_node: *Node)
 compile_node :: (compiler: *Compiler, node: *Node)
 {
     assert(compiler != null);
-    if compiler_has_error(compiler) return;
     if node == null return;
 
     compiler_push_node(compiler, node);
@@ -140,8 +139,6 @@ clear_compiler :: (compiler: *Compiler)
 
 compile_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 {
-    if compiler_has_error(compiler) return;
-
     node: = last(compiler.node_stack);
     pin: = get_pin(node, .OUT, pin_index);
 
@@ -160,7 +157,6 @@ compile_out_pin :: (using compiler: *Compiler, pin_index: u32 = 0)
 
 evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
 {
-    if compiler_has_error(compiler) return;
     node: = last(compiler.node_stack);
 
     pin: = get_pin(node, .IN, pin_index);
@@ -179,7 +175,6 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
         && target_pin.definition.type != pin.definition.type
         {
             compile_error(compiler, tprint("Connection with mismatching types (% - %)", pin.definition.type, target_pin.definition.type));
-            return;
         }
 
         compile_node(compiler, get_node(node.graph, target_pin.node));
@@ -211,13 +206,11 @@ evaluate_in_pin :: (using compiler: *Compiler, pin_index: u32)
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
 {
-    if compiler_has_error(compiler) return -1;
     return emit_u8(compiler, xx code);
 }
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8) -> s64
 {
-    if compiler_has_error(compiler) return -1;
     i: = emit_u8(compiler, xx code);
     emit_u8(compiler, byte);
     return i;
@@ -225,7 +218,6 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, byte: u8) -> s64
 
 emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s64
 {
-    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_u16(compiler, short);
     return i;
@@ -234,7 +226,6 @@ emit_instruction :: (using compiler: *Compiler, code: ByteCode, short: u16) -> s
 emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, target: s64) -> s64
 {
     assert(code == .JUMP || code == .JUMP_IF_FALSE);
-    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_s16(compiler, xx (target - (i+3)));
     return i;
@@ -243,7 +234,6 @@ emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode, target: s64
 emit_jump_instruction :: (using compiler: *Compiler, code: ByteCode) -> s64
 {
     assert(code == .JUMP || code == .JUMP_IF_FALSE);
-    if compiler_has_error(compiler) return -1;
     i: =emit_u8(compiler, xx code);
     emit_s16(compiler, 0xffff);
     return i;

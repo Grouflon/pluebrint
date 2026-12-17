@@ -36,8 +36,7 @@ init :: ()
     graph_load(*graph, app_settings.edited_file, false);
 
     register_base_node_definitions();
-    register_global_definitions(*graph);
-    refresh_definitions_draw_cache();
+    register_globals_definitions(*graph);
     for node: graph.nodes
     {
         refresh_data_cache(node);
@@ -46,6 +45,7 @@ init :: ()
     compiler.chunk = *chunk;
 
     graph_explorer.graph = *graph;
+    graph_explorer.compiler = *compiler;
 
     graph_editor.graph = *graph;
     graph_editor.compiler = *compiler;

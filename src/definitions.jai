@@ -695,21 +695,63 @@ GetGlobalDefinition :: struct
     }
 }
 
-register_global_definitions :: (graph: *Graph)
+register_globals_definitions :: (graph: *Graph)
 {
-    for variable: graph.globals
+    for *variable: graph.globals
     {
-        constant: = get_constant(graph, variable.constant_index);
-        assert(constant != null);
+        reset_variable_definitions(graph, variable);
+    }
+}
 
-        set: = New(SetGlobalDefinition);
-        set.variable_name = variable.name;
-        set.variable_default_value = constant.*;
-        register_node_definition(tprint("Set %", variable.name.str), set);
+reset_variable_definitions :: (graph: *Graph, variable: *Variable)
+{
+    old_set_definition: = variable.set_definition;
+    old_get_definition: = variable.get_definition;
 
-        get: = New(GetGlobalDefinition);
-        get.variable_name = variable.name;
-        get.variable_default_value = constant.*;
-        register_node_definition(tprint("Get %", variable.name.str), get);
+    if old_set_definition != null
+    {
+        assert(old_get_definition != null);
+        unregister_node_definition(old_set_definition);
+        unregister_node_definition(old_get_definition);
+    }
+
+    constant: = get_constant(graph, variable.constant_index);
+    assert(constant != null);
+
+    set: = New(SetGlobalDefinition);
+    set.variable_name = variable.name;
+    set.variable_default_value = constant.*;
+    register_node_definition(tprint("Set %", variable.name.str), set);
+    variable.set_definition = set;
+
+    get: = New(GetGlobalDefinition);
+    get.variable_name = variable.name;
+    get.variable_default_value = constant.*;
+    register_node_definition(tprint("Get %", variable.name.str), get);
+    variable.get_definition = get;
+
+    if old_set_definition != null
+    {
+        for node: graph.nodes
+        {
+            if node.definition_id == old_set_definition.id
+            {
+                node.definition_id = set.id;
+                refresh_data_cache(node);
+                mark_draw_cache_dirty(node);
+            }
+            else if node.definition_id == old_get_definition.id
+            {
+                node.definition_id = get.id;
+                refresh_data_cache(node);
+                mark_draw_cache_dirty(node);
+            }
+        }
+
+        shutdown_node_definition(old_set_definition);
+        free(old_set_definition);
+
+        shutdown_node_definition(old_get_definition);
+        free(old_get_definition);
     }
 }

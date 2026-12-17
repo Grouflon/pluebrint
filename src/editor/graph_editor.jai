@@ -442,15 +442,12 @@ remove_selection :: (using editor: *GraphEditor)
     clear_compiler(compiler);
 }
 
-refresh_definitions_draw_cache :: ()
+refresh_definition_draw_cache :: (definition: *NodeDefinition)
 {
-    for definition : node_definitions
-    {
-        definition.name_width = imgui_text_width(definition.name.str);
+    definition.name_width = imgui_text_width(definition.name.str);
 
-        for *pin: definition.in_pins { pin.name_width = imgui_text_width(pin.name.str); }
-        for *pin: definition.out_pins { pin.name_width = imgui_text_width(pin.name.str); }
-    }
+    for *pin: definition.in_pins { pin.name_width = imgui_text_width(pin.name.str); }
+    for *pin: definition.out_pins { pin.name_width = imgui_text_width(pin.name.str); }
 }
 
 imgui_input_value :: (label: string, value: *Value, gcobject_repository: *GCObjectRepository, width: float = -1) -> bool

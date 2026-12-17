@@ -59,6 +59,9 @@ Variable :: struct
 {
     name: StringHash; @serialize
     constant_index: s32; @serialize
+
+    get_definition: *GetGlobalDefinition;
+    set_definition: *SetGlobalDefinition;
 }
 
 graph_shutdown :: (graph: *Graph)

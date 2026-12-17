@@ -16,6 +16,7 @@ an embeddable visual scripting language
 # TODO
 https://craftinginterpreters.com/jumping-back-and-forth.html
 ## EDITOR
+- proper global var removal
 - know when text field is edited and handle various things like selection & copy paste
 - proper log routing
 - undo/redo

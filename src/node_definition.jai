@@ -65,8 +65,16 @@ register_node_definition :: (name: string, definition: *NodeDefinition, category
     }
     definition.id = sdbm_hash(buffer, buffer_size);
 
+    refresh_definition_draw_cache(definition); // couples nodes definitions with imgui, maybe we should just flag it and refresh it in the editor
+
     array_add(*node_definitions, definition);
     table_add(*node_definition_by_id, definition.id, definition);
+}
+
+unregister_node_definition :: (definition: *NodeDefinition)
+{
+    array_unordered_remove_by_value(*node_definitions, definition);
+    table_remove(*node_definition_by_id, definition.id);
 }
 
 
@@ -78,6 +86,12 @@ register_node_definition :: (name: string, add_pins: AddPinDefinitionsFunction =
 
     register_node_definition(name, definition, category, aliases);
     return definition;
+}
+
+shutdown_node_definition :: (definition: *NodeDefinition)
+{
+    array_reset(*definition.in_pins);
+    array_reset(*definition.out_pins);
 }
 
 get_node_definition :: (id: u32) -> *NodeDefinition

@@ -1,6 +1,7 @@
 GraphExplorer :: struct
 {
     graph: *Graph;
+    compiler: *Compiler;
     edited_variable: s32 = -1;
     context_variable_index: s32 = -1;
     edition_buffer: string;
@@ -34,8 +35,14 @@ graph_explorer_update :: (using explorer: *GraphExplorer)
                 }
                 else if !focus_requested && !ImGui.IsItemActive()
                 {
-                    variable.name = string_hash(edition_buffer);
-                    mark_graph_modified(graph);
+                    hash: = string_hash(edition_buffer);
+                    if hash != variable.name
+                    {
+                        variable.name = string_hash(edition_buffer);
+                        mark_graph_modified(graph);
+                        reset_variable_definitions(graph, variable);
+                        clear_compiler(compiler);
+                    }
                     edited_variable = -1;
                 }
                 focus_requested = false;
@@ -85,6 +92,8 @@ graph_explorer_update :: (using explorer: *GraphExplorer)
                             {
                                 constant.* = default_value(type);
                                 mark_graph_modified(graph);
+                                reset_variable_definitions(graph, variable);
+                                clear_compiler(compiler);
                             }
                         }
 
@@ -93,6 +102,7 @@ graph_explorer_update :: (using explorer: *GraphExplorer)
                     if imgui_input_value("default value", constant, graph.gcobject_repository, 100)
                     {
                         mark_graph_modified(graph);
+                        clear_compiler(compiler);
                     }
                     ImGui.EndPopup();
                 }

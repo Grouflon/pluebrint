@@ -39,7 +39,30 @@ PinDefinition :: struct
     name_width: float;
 }
 
-register_node_definition :: (name: string, definition: *NodeDefinition, category: string = "", aliases: []string = .[])
+register_global_node_definition :: (name: string, definition: *NodeDefinition, category: string = "", aliases: []string = .[])
+{
+    array_add(*node_definitions, definition);
+    table_add(*node_definition_by_id, definition.id, definition);
+}
+
+create_global_node_definition :: (name: string, add_pins: AddPinDefinitionsFunction = null, compile: CompileFunction = null, category: string = "", aliases: []string = .[]) -> *NodeDefinition
+{
+    definition: = New(NodeDefinition);
+    definition.compile = compile;
+    definition.add_pins = add_pins;
+    initialize_node_definition(name, definition);
+
+    register_global_node_definition(name, definition, category, aliases);
+    return definition;
+}
+
+unregister_global_node_definition :: (definition: *NodeDefinition)
+{
+    array_unordered_remove_by_value(*node_definitions, definition);
+    table_remove(*node_definition_by_id, definition.id);
+}
+
+initialize_node_definition :: (name: string, definition: *NodeDefinition)
 {
     definition.name = string_hash(name);
 
@@ -66,26 +89,6 @@ register_node_definition :: (name: string, definition: *NodeDefinition, category
     definition.id = sdbm_hash(buffer, buffer_size);
 
     refresh_definition_draw_cache(definition); // couples nodes definitions with imgui, maybe we should just flag it and refresh it in the editor
-
-    array_add(*node_definitions, definition);
-    table_add(*node_definition_by_id, definition.id, definition);
-}
-
-unregister_node_definition :: (definition: *NodeDefinition)
-{
-    array_unordered_remove_by_value(*node_definitions, definition);
-    table_remove(*node_definition_by_id, definition.id);
-}
-
-
-register_node_definition :: (name: string, add_pins: AddPinDefinitionsFunction = null, compile: CompileFunction = null, category: string = "", aliases: []string = .[]) -> *NodeDefinition
-{
-    definition: = New(NodeDefinition);
-    definition.compile = compile;
-    definition.add_pins = add_pins;
-
-    register_node_definition(name, definition, category, aliases);
-    return definition;
 }
 
 shutdown_node_definition :: (definition: *NodeDefinition)

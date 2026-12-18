@@ -319,13 +319,23 @@ graph_editor_update :: (using editor: *GraphEditor)
     // Context Menu
     if ImGui.BeginPopupContextItem()
     {
-        for definition: node_definitions
+        definition_selectable :: (using editor: *GraphEditor, definition: *NodeDefinition)
         {
             if ImGui.Selectable(temp_c_string(definition_signature(definition)))
             {
                 node: = add_node(graph, definition, context_position);
                 clear_compiler(compiler);
             }
+        }
+
+        for definition: graph.definitions
+        {
+            definition_selectable(editor, definition);
+        }
+
+        for definition: node_definitions
+        {
+            definition_selectable(editor, definition);
         }
         ImGui.EndPopup();
     }

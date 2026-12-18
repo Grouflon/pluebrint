@@ -2,7 +2,7 @@ start_definition: *NodeDefinition;
 
 register_base_node_definitions :: ()
 {
-    start_definition = register_node_definition("Start",
+    start_definition = create_global_node_definition("Start",
         (d: *NodeDefinition)
         {
             exec_pin(d, .OUT);
@@ -13,7 +13,7 @@ register_base_node_definitions :: ()
         }
     );
 
-    register_node_definition("Branch",
+    create_global_node_definition("Branch",
         (d: *NodeDefinition)
         {
             exec_pin(d, .IN);
@@ -36,7 +36,7 @@ register_base_node_definitions :: ()
         .[ "if", "else" ]
     );
 
-    register_node_definition("While",
+    create_global_node_definition("While",
         (d: *NodeDefinition)
         {
             exec_pin(d, .IN, "");
@@ -59,7 +59,30 @@ register_base_node_definitions :: ()
         .[]
     );
 
-    register_node_definition("Print",
+    create_global_node_definition("Do While",
+        (d: *NodeDefinition)
+        {
+            exec_pin(d, .IN, "");
+            bool_pin(d, .IN, "condition");
+
+            exec_pin(d, .OUT, "do");
+            exec_pin(d, .OUT, "then");
+        },
+        (c: *Compiler, d: *NodeDefinition)
+        {
+            loop_begin: = chunk_top(c);
+            compile_out_pin(c, 0);
+            evaluate_in_pin(c, 1);
+            condition_jump: = emit_jump_instruction(c, .JUMP_IF_FALSE);
+            emit_jump_instruction(c, .JUMP, loop_begin);
+            patch_jump(c, condition_jump);
+            compile_out_pin(c, 1);
+        },
+        "Flow Control",
+        .[]
+    );
+
+    create_global_node_definition("Print",
         (d: *NodeDefinition)
         {
             exec_pin(d, .IN, "in");
@@ -85,7 +108,7 @@ register_base_node_definitions :: ()
 
 register_float_functions :: ()
 {
-    register_node_definition("Add",
+    create_global_node_definition("Add",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -103,7 +126,7 @@ register_float_functions :: ()
         .[ "+" ]
     );
 
-    register_node_definition("Subtract",
+    create_global_node_definition("Subtract",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -121,7 +144,7 @@ register_float_functions :: ()
         .[ "-" ]
     );
 
-    register_node_definition("Multiply",
+    create_global_node_definition("Multiply",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -139,7 +162,7 @@ register_float_functions :: ()
         .[ "*" ]
     );
 
-    register_node_definition("Divide",
+    create_global_node_definition("Divide",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -157,7 +180,7 @@ register_float_functions :: ()
         .[ "/" ]
     );
 
-    register_node_definition("Negate",
+    create_global_node_definition("Negate",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -173,7 +196,7 @@ register_float_functions :: ()
         .[ "-" ]
     );
 
-    register_node_definition("Is Equal",
+    create_global_node_definition("Is Equal",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -191,7 +214,7 @@ register_float_functions :: ()
         .[ "==", "=" ]
     );
 
-    register_node_definition("Is Less",
+    create_global_node_definition("Is Less",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -209,7 +232,7 @@ register_float_functions :: ()
         .[ "<" ]
     );
 
-    register_node_definition("Is Less or Equal",
+    create_global_node_definition("Is Less or Equal",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -228,7 +251,7 @@ register_float_functions :: ()
         .[ "<=" ]
     );
 
-    register_node_definition("Is Greater",
+    create_global_node_definition("Is Greater",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -246,7 +269,7 @@ register_float_functions :: ()
         .[ ">" ]
     );
 
-    register_node_definition("Is Greater or Equal",
+    create_global_node_definition("Is Greater or Equal",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -265,7 +288,7 @@ register_float_functions :: ()
         .[ ">=" ]
     );
 
-    register_node_definition("To float",
+    create_global_node_definition("To float",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -281,7 +304,7 @@ register_float_functions :: ()
         .[ "cast" ]
     );
 
-    register_node_definition("Float Literal",
+    create_global_node_definition("Float Literal",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -299,7 +322,7 @@ register_float_functions :: ()
 
 register_int_functions :: ()
 {
-    register_node_definition("Add",
+    create_global_node_definition("Add",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -317,7 +340,7 @@ register_int_functions :: ()
         .[ "+" ]
     );
 
-    register_node_definition("Subtract",
+    create_global_node_definition("Subtract",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -335,7 +358,7 @@ register_int_functions :: ()
         .[ "-" ]
     );
 
-    register_node_definition("Multiply",
+    create_global_node_definition("Multiply",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -353,7 +376,7 @@ register_int_functions :: ()
         .[ "*" ]
     );
 
-    register_node_definition("Divide",
+    create_global_node_definition("Divide",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -371,7 +394,7 @@ register_int_functions :: ()
         .[ "/" ]
     );
 
-    register_node_definition("Negate",
+    create_global_node_definition("Negate",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -387,7 +410,7 @@ register_int_functions :: ()
         .[ "-" ]
     );
 
-    register_node_definition("Is Equal",
+    create_global_node_definition("Is Equal",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -405,7 +428,7 @@ register_int_functions :: ()
         .[ "==", "=" ]
     );
 
-    register_node_definition("Is Less",
+    create_global_node_definition("Is Less",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -423,7 +446,7 @@ register_int_functions :: ()
         .[ "<" ]
     );
 
-    register_node_definition("Is Less or Equal",
+    create_global_node_definition("Is Less or Equal",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -442,7 +465,7 @@ register_int_functions :: ()
         .[ "<=" ]
     );
 
-    register_node_definition("Is Greater",
+    create_global_node_definition("Is Greater",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -460,7 +483,7 @@ register_int_functions :: ()
         .[ ">" ]
     );
 
-    register_node_definition("Is Greater or Equal",
+    create_global_node_definition("Is Greater or Equal",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -479,7 +502,7 @@ register_int_functions :: ()
         .[ ">=" ]
     );
 
-    register_node_definition("To int",
+    create_global_node_definition("To int",
         (d: *NodeDefinition)
         {
             float_pin(d, .IN);
@@ -495,7 +518,7 @@ register_int_functions :: ()
         .[ "cast" ]
     );
 
-    register_node_definition("Int Literal",
+    create_global_node_definition("Int Literal",
         (d: *NodeDefinition)
         {
             int_pin(d, .IN);
@@ -513,7 +536,7 @@ register_int_functions :: ()
 
 register_bool_functions :: ()
 {
-    register_node_definition("Not",
+    create_global_node_definition("Not",
         (d: *NodeDefinition)
         {
             bool_pin(d, .IN);
@@ -529,7 +552,7 @@ register_bool_functions :: ()
         .[ "!" ]
     );
 
-    register_node_definition("And",
+    create_global_node_definition("And",
         (d: *NodeDefinition)
         {
             bool_pin(d, .IN);
@@ -551,7 +574,7 @@ register_bool_functions :: ()
         .[ "&&" ]
     );
 
-    register_node_definition("Or",
+    create_global_node_definition("Or",
         (d: *NodeDefinition)
         {
             bool_pin(d, .IN);
@@ -572,7 +595,7 @@ register_bool_functions :: ()
         .[ "||" ]
     );
 
-    register_node_definition("Bool Literal",
+    create_global_node_definition("Bool Literal",
         (d: *NodeDefinition)
         {
             bool_pin(d, .IN);
@@ -590,7 +613,7 @@ register_bool_functions :: ()
 
 register_string_functions :: ()
 {
-    register_node_definition("Concatenate",
+    create_global_node_definition("Concatenate",
         (d: *NodeDefinition)
         {
             string_pin(d, .IN);
@@ -608,7 +631,7 @@ register_string_functions :: ()
         .[ "Add", "+" ]
     );
 
-    register_node_definition("Is Equal",
+    create_global_node_definition("Is Equal",
         (d: *NodeDefinition)
         {
             string_pin(d, .IN);
@@ -626,7 +649,7 @@ register_string_functions :: ()
         .[ "==", "=" ]
     );
 
-    register_node_definition("String Literal",
+    create_global_node_definition("String Literal",
         (d: *NodeDefinition)
         {
             string_pin(d, .IN);
@@ -640,118 +663,4 @@ register_string_functions :: ()
         "Variable",
         .[ "String Value" ]
     );
-}
-
-SetGlobalDefinition :: struct
-{
-    #as using base: NodeDefinition;
-    type = type_info(SetGlobalDefinition);
-
-    variable_name: StringHash;
-    variable_default_value: Value;
-
-    add_pins = (d: *NodeDefinition)
-    {
-        definition: = d.(*SetGlobalDefinition);
-
-        exec_pin(d, .IN);
-        value_pin(d, .IN, "value", definition.variable_default_value);
-
-        exec_pin(d, .OUT);
-    }
-
-    compile = (c: *Compiler, d:*NodeDefinition)
-    {
-        definition: = d.(*SetGlobalDefinition);
-
-        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
-        evaluate_in_pin(c, 1);
-        emit_instruction(c, .SET_GLOBAL, name_index);
-        compile_out_pin(c, 0);
-    }
-}
-
-GetGlobalDefinition :: struct
-{
-    #as using base: NodeDefinition;
-    type = type_info(SetGlobalDefinition);
-
-    variable_name: StringHash;
-    variable_default_value: Value;
-
-    add_pins = (d: *NodeDefinition)
-    {
-        definition: = d.(*SetGlobalDefinition);
-
-        value_pin(d, .OUT, "", definition.variable_default_value);
-    }
-
-    compile = (c: *Compiler, d:*NodeDefinition)
-    {
-        definition: = d.(*SetGlobalDefinition);
-
-        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
-        emit_instruction(c, .GET_GLOBAL, name_index);
-    }
-}
-
-register_globals_definitions :: (graph: *Graph)
-{
-    for *variable: graph.globals
-    {
-        reset_variable_definitions(graph, variable);
-    }
-}
-
-reset_variable_definitions :: (graph: *Graph, variable: *Variable)
-{
-    old_set_definition: = variable.set_definition;
-    old_get_definition: = variable.get_definition;
-
-    if old_set_definition != null
-    {
-        assert(old_get_definition != null);
-        unregister_node_definition(old_set_definition);
-        unregister_node_definition(old_get_definition);
-    }
-
-    constant: = get_constant(graph, variable.constant_index);
-    assert(constant != null);
-
-    set: = New(SetGlobalDefinition);
-    set.variable_name = variable.name;
-    set.variable_default_value = constant.*;
-    register_node_definition(tprint("Set %", variable.name.str), set);
-    variable.set_definition = set;
-
-    get: = New(GetGlobalDefinition);
-    get.variable_name = variable.name;
-    get.variable_default_value = constant.*;
-    register_node_definition(tprint("Get %", variable.name.str), get);
-    variable.get_definition = get;
-
-    if old_set_definition != null
-    {
-        for node: graph.nodes
-        {
-            if node.definition_id == old_set_definition.id
-            {
-                node.definition_id = set.id;
-                refresh_data_cache(node);
-                mark_draw_cache_dirty(node);
-            }
-            else if node.definition_id == old_get_definition.id
-            {
-                node.definition_id = get.id;
-                refresh_data_cache(node);
-                mark_draw_cache_dirty(node);
-            }
-        }
-
-        shutdown_node_definition(old_set_definition);
-        free(old_set_definition);
-
-        shutdown_node_definition(old_get_definition);
-        free(old_get_definition);
-    }
 }

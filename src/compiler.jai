@@ -337,8 +337,15 @@ compile_globals :: (compiler: *Compiler, graph: *Graph)
         key_constant: = get_or_add_constant(compiler.chunk, string_value(variable.name.str, graph.gcobject_repository));
         constant_value: = pool_get(*graph.constants, variable.constant_index);
         assert(constant_value != null);
-        value_constant: = get_or_add_constant(compiler.chunk, constant_value.*);
-        emit_instruction(compiler, .CONSTANT, value_constant);
+        if constant_value.type == .BOOL
+        {
+            emit_instruction(compiler, ifx constant_value.boolean then .TRUE else .FALSE);
+        }
+        else
+        {
+            value_constant: = get_or_add_constant(compiler.chunk, constant_value.*);
+            emit_instruction(compiler, .CONSTANT, value_constant);
+        }
         emit_instruction(compiler, .SET_GLOBAL, key_constant);
     }
 }

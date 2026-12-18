@@ -50,10 +50,52 @@
 			}
 		},
 		{
+			"id": 7,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
+			"id": 8,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
 			"id": 9,
 			"value": {
 				"type": "INTEGER",
 				"value": 10
+			}
+		},
+		{
+			"id": 10,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
+			"id": 11,
+			"value": {
+				"type": "BOOL",
+				"value": false
+			}
+		},
+		{
+			"id": 12,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
+			}
+		},
+		{
+			"id": 13,
+			"value": {
+				"type": "INTEGER",
+				"value": 0
 			}
 		}
 	],
@@ -61,18 +103,6 @@
 		{
 			"constant_index": 0,
 			"name": "index"
-		},
-		{
-			"constant_index": 1,
-			"name": "NewVar_0"
-		},
-		{
-			"constant_index": 5,
-			"name": "NewVar_1"
-		},
-		{
-			"constant_index": 6,
-			"name": "NewVar_2"
 		}
 	],
 	"nodes": [

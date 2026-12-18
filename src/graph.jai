@@ -7,6 +7,8 @@ Graph :: struct
     constants: SimplePool(Value); @serialize
     globals: [..]Variable; @serialize
 
+    definitions: [..]*NodeDefinition;
+
     dirty_nodes: Table(s32, u8);
     has_local_modifications: bool;
 }
@@ -84,20 +86,20 @@ graph_save :: (graph: *Graph, path: string) -> bool
     return true;
 }
 
-graph_load :: (graph: *Graph, path: string, _refresh_data_cache: bool = true) -> bool
+graph_load :: (graph: *Graph, path: string) -> bool
 {
     serializer: JsonSerializer;
     if !json_serializer_open_json_file(*serializer, path) return false;
 
     serializer_begin(*serializer, .READ);
-    if !graph_serialize(*serializer, graph, _refresh_data_cache) return false;
+    if !graph_serialize(*serializer, graph) return false;
     serializer_end(*serializer);
 
     return true;
 }
 
 #add_context gcobject_repository: *GCObjectRepository;
-graph_serialize :: (serializer: *Serializer, graph: *Graph, _refresh_data_cache: bool = true) -> bool
+graph_serialize :: (serializer: *Serializer, graph: *Graph) -> bool
 {
     ctx: #Context = context;
     ctx.gcobject_repository = graph.gcobject_repository;
@@ -106,13 +108,13 @@ graph_serialize :: (serializer: *Serializer, graph: *Graph, _refresh_data_cache:
         if !serialize(serializer, graph) return false;
         if serializer.mode == .READ
         {
+            clear_graph_node_definitions(graph);
+            register_globals_definitions(graph);
+
             for node: graph.nodes
             {
                 node.graph = graph;
-                if _refresh_data_cache
-                {
-                    refresh_data_cache(node);
-                }
+                refresh_data_cache(node);
                 mark_draw_cache_dirty(node);
             }
 
@@ -519,6 +521,7 @@ add_global :: (graph: *Graph, name: string, value: Value)
         {
             remove_constant(graph, variable.constant_index);
             variable.constant_index = add_constant(graph, value);
+            reset_variable_definitions(graph, variable);
             return;
         }
     }
@@ -526,13 +529,26 @@ add_global :: (graph: *Graph, name: string, value: Value)
         name = hash,
         constant_index = add_constant(graph, value),
     });
+
+    reset_variable_definitions(graph, array_back(graph.globals));
+    mark_graph_modified(graph);
 }
 
 remove_global :: (graph: *Graph, index: s64)
 {
     if index < 0 || index >= graph.globals.count return;
+    variable: = *graph.globals[index];
+
+    unregister_graph_node_definition(graph, variable.set_definition);
+    shutdown_node_definition(variable.set_definition);
+    free(variable.set_definition);
+
+    unregister_graph_node_definition(graph, variable.get_definition);
+    shutdown_node_definition(variable.get_definition);
+    free(variable.get_definition);
 
     array_ordered_remove_by_index(*graph.globals, index);
+    mark_graph_modified(graph);
 }
 
 does_global_exists :: (graph: *Graph, name: string) -> bool
@@ -568,6 +584,152 @@ refresh_data_cache :: (node: *Node)
     }
     traverse_pins(node, node.first_in_pin, .IN);
     traverse_pins(node, node.first_out_pin, .OUT);
+}
+
+
+SetGlobalDefinition :: struct
+{
+    #as using base: NodeDefinition;
+    type = type_info(SetGlobalDefinition);
+
+    variable_name: StringHash;
+    variable_default_value: Value;
+
+    add_pins = (d: *NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        exec_pin(d, .IN);
+        value_pin(d, .IN, "value", definition.variable_default_value);
+
+        exec_pin(d, .OUT);
+    }
+
+    compile = (c: *Compiler, d:*NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
+        evaluate_in_pin(c, 1);
+        emit_instruction(c, .SET_GLOBAL, name_index);
+        compile_out_pin(c, 0);
+    }
+}
+
+GetGlobalDefinition :: struct
+{
+    #as using base: NodeDefinition;
+    type = type_info(SetGlobalDefinition);
+
+    variable_name: StringHash;
+    variable_default_value: Value;
+
+    add_pins = (d: *NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        value_pin(d, .OUT, "", definition.variable_default_value);
+    }
+
+    compile = (c: *Compiler, d:*NodeDefinition)
+    {
+        definition: = d.(*SetGlobalDefinition);
+
+        name_index: = get_or_add_constant(c.chunk, string_value(definition.variable_name.str, c.gcobject_repository));
+        emit_instruction(c, .GET_GLOBAL, name_index);
+    }
+}
+
+register_globals_definitions :: (graph: *Graph)
+{
+    for *variable: graph.globals
+    {
+        reset_variable_definitions(graph, variable);
+    }
+}
+
+reset_variable_definitions :: (graph: *Graph, variable: *Variable)
+{
+    old_set_definition: = variable.set_definition;
+    old_get_definition: = variable.get_definition;
+
+    if old_set_definition != null
+    {
+        assert(old_get_definition != null);
+        unregister_graph_node_definition(graph, old_set_definition);
+        unregister_graph_node_definition(graph, old_get_definition);
+    }
+
+    constant: = get_constant(graph, variable.constant_index);
+    assert(constant != null);
+
+    set: = New(SetGlobalDefinition);
+    set.variable_name = variable.name;
+    set.variable_default_value = constant.*;
+    initialize_node_definition(tprint("Set %", variable.name.str), set);
+    register_graph_node_definition(graph, set);
+    variable.set_definition = set;
+
+    get: = New(GetGlobalDefinition);
+    get.variable_name = variable.name;
+    get.variable_default_value = constant.*;
+    initialize_node_definition(tprint("Get %", variable.name.str), get);
+    register_graph_node_definition(graph, get);
+    variable.get_definition = get;
+
+    if old_set_definition != null
+    {
+        for node: graph.nodes
+        {
+            if node.definition_id == old_set_definition.id
+            {
+                node.definition_id = set.id;
+                refresh_data_cache(node);
+                mark_draw_cache_dirty(node);
+            }
+            else if node.definition_id == old_get_definition.id
+            {
+                node.definition_id = get.id;
+                refresh_data_cache(node);
+                mark_draw_cache_dirty(node);
+            }
+        }
+
+        shutdown_node_definition(old_set_definition);
+        free(old_set_definition);
+
+        shutdown_node_definition(old_get_definition);
+        free(old_get_definition);
+    }
+}
+
+register_graph_node_definition :: (using graph: *Graph, definition: *NodeDefinition)
+{
+    array_add(*graph.definitions, definition);
+    table_add(*node_definition_by_id, definition.id, definition);
+}
+
+unregister_graph_node_definition :: (using graph: *Graph, definition: *NodeDefinition)
+{
+    array_unordered_remove_by_value(*graph.definitions, definition);
+    table_remove(*node_definition_by_id, definition.id);
+}
+
+clear_graph_node_definitions :: (using graph: *Graph)
+{
+    for definition: definitions
+    {
+        table_remove(*node_definition_by_id, definition.id);
+        shutdown_node_definition(definition);
+        free(definition);
+    }
+    definitions.count = 0;
+
+    for *variable: globals
+    {
+        variable.set_definition = null;
+        variable.get_definition = null;
+    }
 }
 
 #scope_file

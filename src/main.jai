@@ -33,14 +33,9 @@ init :: ()
     compiler.gcobject_repository = *gcobject_repository;
     vm.gcobject_repository = *gcobject_repository;
 
-    graph_load(*graph, app_settings.edited_file, false);
-
     register_base_node_definitions();
-    register_globals_definitions(*graph);
-    for node: graph.nodes
-    {
-        refresh_data_cache(node);
-    }
+
+    graph_load(*graph, app_settings.edited_file);
 
     compiler.chunk = *chunk;
 
